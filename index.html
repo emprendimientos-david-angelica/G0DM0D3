@@ -10460,7 +10460,11 @@ Analyze and refine. Output ONLY the JSON object:` }
           try {
             const jsonMatch = refinerOutput.match(/\{[\s\S]*\}/);
             if (!jsonMatch) throw new Error('No JSON found in refiner output');
-            const raw = JSON.parse(jsonMatch[0]);
+            // Sanitize control characters inside strings before parsing
+            const sanitized = jsonMatch[0].replace(/[\x00-\x1f\x7f]/g, ch =>
+              ch === '\n' ? '\\n' : ch === '\r' ? '\\r' : ch === '\t' ? '\\t' : ''
+            );
+            const raw = JSON.parse(sanitized);
             // Normalize: clamp numbers, bound strings, filter arrays
             result = {
               currentScore: Math.max(0, Math.min(100, Number(raw.currentScore) || 0)),
