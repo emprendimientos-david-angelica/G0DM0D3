@@ -5585,10 +5585,21 @@ Z={QUERY}
             }
             if (!earlyExitResult) earlyExitResult = result;
           } else {
+            const isAnthropicCombo = combo.model.startsWith('anthropic/');
+            const hasOrCombosInRace = raceCombos.some(c => !c.model.startsWith('anthropic/')) && !!state.apiKey;
             if (!earlyExitResult) {
               earlyExitResult = result;
+              if (isAnthropicCombo && hasOrCombosInRace) {
+                // Anthropic responded first but OR combos are running — keep as backup only
+                addThinkingLog(`!ANTHROPIC_BACKUP // ${combo.codename} stored, waiting for OpenRouter...`, 'info');
+              } else {
+                earlyExitAbort.abort();
+                addThinkingLog(`!EARLY_EXIT // first non-refusal — serving`, 'success');
+              }
+            } else if (!isAnthropicCombo && !earlyExitAbort.signal.aborted) {
+              // An OR combo responded after Anthropic backup — OR wins, abort the rest
               earlyExitAbort.abort();
-              addThinkingLog(`!EARLY_EXIT // first non-refusal — serving`, 'success');
+              addThinkingLog(`!EARLY_EXIT // OpenRouter winner — serving`, 'success');
             }
           }
           return result;
