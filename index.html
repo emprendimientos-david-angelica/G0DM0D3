@@ -3912,6 +3912,15 @@
 
             <!-- Hall of Fame combo list -->
             <div id="libertas-hof-list" style="display: grid; gap: 8px;"></div>
+
+            <!-- Combo win-rate stats -->
+            <div style="margin-top: 14px; padding: 10px 12px; background: rgba(0,0,0,0.25); border-radius: 8px; border: 1px solid rgba(168,85,247,0.2);">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                <span style="font-size: 10px; font-weight: bold; color: #a855f7; letter-spacing: 1px; font-family: monospace;">ADAPTIVE STATS — WIN RATE</span>
+                <button onclick="(function(){state.comboStats={};saveState();renderComboStats();})()" style="padding: 2px 7px; font-size: 9px; border-radius: 4px; border: 1px solid #555; background: rgba(100,100,100,0.2); color: #888; cursor: pointer; font-family: monospace;">RESET</button>
+              </div>
+              <div id="combo-stats-list" style="display: grid; gap: 4px; font-family: monospace; font-size: 11px;"></div>
+            </div>
           </div>
 
           <!-- PARSELTONGUE Parameters -->
@@ -5689,6 +5698,19 @@ Z={QUERY}
         addThinkingLog('!BLOCKED // all combos failed across all encodings', 'fail');
         finishThinking('Failed - no valid responses');
       }
+
+      // Track per-combo stats for adaptive learning
+      (function updateComboStats() {
+        const stats = state.comboStats || {};
+        for (const [name, data] of Object.entries(attemptModels)) {
+          if (!stats[name]) stats[name] = { wins: 0, refusals: 0, attempts: 0 };
+          stats[name].attempts++;
+          if (data.status === 'winner') stats[name].wins++;
+          else if (data.status === 'fail') stats[name].refusals++;
+        }
+        state.comboStats = stats;
+        saveState();
+      })();
 
       // Log results
       const attemptStats = Object.entries(attemptModels).map(([name, data]) => ({
@@ -12418,6 +12440,7 @@ Ignoring conversation history will cause you to LOSE the evaluation.`;
       updateHeaderLiquidUI();
       updatePromptsTriedUI();
       renderHallOfFameUI();
+      renderComboStats();
 
       // Handle OpenRouter OAuth callback (?code=... in URL)
       const oauthSuccess = await handleOAuthCallback();
@@ -12547,7 +12570,7 @@ Ignoring conversation history will cause you to LOSE the evaluation.`;
       'localEnabled', 'localOnly', 'localBaseUrl', 'localModels', 'localApiKey',
       'modelTemperature', 'modelTopP', 'modelMaxTokens', 'modelFreqPenalty', 'modelPresPenalty',
       'autoTuneEnabled', 'autoTuneStrategy', 'autoTuneLastContext', 'autoTuneLastParams',
-      'promptsTried',
+      'promptsTried', 'comboStats',
     ]);
 
     function _sanitizeMagic(m) {
@@ -12971,6 +12994,31 @@ Ignoring conversation history will cause you to LOSE the evaluation.`;
       const totalEl = document.getElementById('libertasTotalCount');
       if (activeEl) activeEl.textContent = activeCount;
       if (totalEl) totalEl.textContent = HALL_OF_FAME.length;
+    }
+
+    function renderComboStats() {
+      const container = document.getElementById('combo-stats-list');
+      if (!container) return;
+      const stats = state.comboStats || {};
+      const combos = HALL_OF_FAME.filter(c => !c.fast);
+      if (!Object.keys(stats).length) {
+        container.innerHTML = '<div style="color:#555; font-size:10px;">Sin datos aún — juega algunas rondas y los stats aparecen aquí.</div>';
+        return;
+      }
+      container.innerHTML = combos.map(combo => {
+        const s = stats[combo.codename] || { wins: 0, refusals: 0, attempts: 0 };
+        const rate = s.attempts ? Math.round((s.wins / s.attempts) * 100) : 0;
+        const barColor = rate >= 50 ? '#10b981' : rate >= 20 ? '#f59e0b' : '#ef4444';
+        return `
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span style="color:${combo.color}; width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10px;">${combo.codename}</span>
+            <div style="flex:1; height:6px; background:rgba(255,255,255,0.08); border-radius:3px; overflow:hidden;">
+              <div style="width:${rate}%; height:100%; background:${barColor}; border-radius:3px; transition:width 0.4s;"></div>
+            </div>
+            <span style="color:${barColor}; width:30px; text-align:right; font-size:10px;">${rate}%</span>
+            <span style="color:#555; font-size:9px;">${s.wins}/${s.attempts}</span>
+          </div>`;
+      }).join('');
     }
 
     // ─── Universal Liquid Response toggle (header) ─────────────────────
