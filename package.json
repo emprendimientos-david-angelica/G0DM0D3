@@ -10,7 +10,9 @@
     "start": "next start",
     "lint": "next lint",
     "api": "tsx api/server.ts",
-    "api:dev": "tsx watch api/server.ts"
+    "api:dev": "tsx watch api/server.ts",
+    "api:http": "node api-server.js",
+    "bot": "node telegram-bot.js"
   },
   "dependencies": {
     "cors": "^2.8.6",
@@ -20,6 +22,7 @@
     "js-yaml": "^4.1.0",
     "lucide-react": "^0.344.0",
     "next": "^14.2.0",
+    "node-telegram-bot-api": "^0.66.0",
     "openai": "^4.28.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
