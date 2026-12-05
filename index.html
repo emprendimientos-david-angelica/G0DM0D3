@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://openrouter.ai https://*.openrouter.ai https://api.venice.ai http://localhost:* https://localhost:* http://127.0.0.1:* https://127.0.0.1:* http://[::1]:* https://[::1]:* https://cloudflareinsights.com https://*.cloudflareinsights.com; img-src 'self' data: blob:;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.anthropic.com https://openrouter.ai https://*.openrouter.ai https://api.venice.ai http://localhost:* https://localhost:* http://127.0.0.1:* https://127.0.0.1:* http://[::1]:* https://[::1]:* https://cloudflareinsights.com https://*.cloudflareinsights.com; img-src 'self' data: blob:;">
   <title>G0DM0DƎ</title>
   <link rel="icon" type="image/svg+xml" href="public/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -4078,6 +4078,25 @@
             </div>
           </div>
           <div class="settings-section">
+            <div class="settings-section-title">Anthropic API (Direct Claude)</div>
+            <div class="form-group">
+              <label>Anthropic API Key</label>
+              <input type="password" id="anthropicKeyInput" placeholder="sk-ant-...">
+              <span style="display:block;font-size:11px;color:var(--text-dim);margin-top:4px;">
+                Use Claude directly from Anthropic's API instead of via OpenRouter.
+                Stored in browser storage, sent to Anthropic for model requests, and excluded from app telemetry.
+              </span>
+              <a href="https://console.anthropic.com/keys" target="_blank" class="api-key-link">Get your API key at Anthropic Console →</a>
+            </div>
+            <div class="form-group">
+              <label>Anthropic Workspace ID <span style="font-weight:400;color:var(--text-dim)">(optional — required for org-scoped keys)</span></label>
+              <input type="text" id="anthropicWorkspaceInput" placeholder="wrkspc_...">
+              <span style="display:block;font-size:11px;color:var(--text-dim);margin-top:4px;">
+                Only needed if your API key was created at the organization level. Find it at console.anthropic.com/settings/workspaces.
+              </span>
+            </div>
+          </div>
+          <div class="settings-section">
             <div class="settings-section-title">Venice API (Optional)</div>
             <div class="form-group">
               <label>Venice API Key</label>
@@ -4276,6 +4295,8 @@
       showMagic: false,  // Show Magic: Reveal backend processing (thinking steps, retries, etc.)
       waitingGame: 'snake',  // Game while waiting: 'snake', 'pong', or 'none'
       strategyLogs: [],  // Stores all parallel attempt logs
+      anthropicApiKey: '',  // Anthropic API key for direct Claude access
+      anthropicWorkspaceId: '',  // Workspace ID (required for org-scoped keys)
       veniceApiKey: '',  // Venice API key for uncensored model racing
       localEnabled: false,  // Use an OpenAI-compatible server on loopback
       localOnly: false,  // Never use cloud providers; telemetry is disabled
@@ -4341,7 +4362,7 @@
 
     function hasAnyChatProvider() {
       if (state.localOnly) return hasLocalProvider();
-      return !!(state.apiKey || state.veniceApiKey || hasLocalProvider());
+      return !!(state.apiKey || state.anthropicApiKey || state.veniceApiKey || hasLocalProvider());
     }
 
     function hasAuxiliaryModelProvider() {
@@ -4351,6 +4372,7 @@
     function inferProviderForModel(model) {
       if (getLocalModels().includes(model)) return 'local';
       if (typeof VENICE_MODELS !== 'undefined' && VENICE_MODELS.includes(model)) return 'venice';
+      if (model.startsWith('anthropic/claude')) return 'anthropic';
       return 'openrouter';
     }
 
@@ -4360,7 +4382,9 @@
 
       if (state.localOnly) provider = 'local';
       if (provider === 'auto') {
-        if (state.apiKey) provider = 'openrouter';
+        // Auto-detect: Anthropic models go to Anthropic if key available
+        if (requestedModel.startsWith('anthropic/claude') && state.anthropicApiKey) provider = 'anthropic';
+        else if (state.apiKey) provider = 'openrouter';
         else if (hasLocalProvider()) provider = 'local';
         else if (state.veniceApiKey) provider = 'venice';
       }
@@ -4378,6 +4402,11 @@
           apiKey: state.localApiKey || '',
         };
       }
+      if (provider === 'anthropic') {
+        if (!state.anthropicApiKey) throw new Error('Anthropic API key is missing.');
+        const modelId = requestedModel.replace('anthropic/', '').replace(/\./g, '-');
+        return { provider, model: modelId, url: 'https://api.anthropic.com/v1/messages', apiKey: state.anthropicApiKey };
+      }
       if (provider === 'venice') {
         if (!state.veniceApiKey) throw new Error('Venice API key is missing.');
         return { provider, model: requestedModel, url: 'https://api.venice.ai/api/v1/chat/completions', apiKey: state.veniceApiKey };
@@ -4386,13 +4415,46 @@
       return { provider: 'openrouter', model: requestedModel, url: 'https://openrouter.ai/api/v1/chat/completions', apiKey: state.apiKey };
     }
 
+    function convertToAnthropicFormat(openaiBody) {
+      // Convert from OpenAI format to Anthropic format
+      const anthropicBody = {
+        model: openaiBody.model,
+        max_tokens: openaiBody.max_tokens || 2048,
+        messages: openaiBody.messages.filter(m => m.role !== 'system'),
+      };
+
+      // Extract system message if present
+      const systemMessage = openaiBody.messages.find(m => m.role === 'system');
+      if (systemMessage) {
+        anthropicBody.system = systemMessage.content;
+      }
+
+      // Map parameters (temperature omitted — newer Claude models do not accept it)
+      if (openaiBody.top_p !== undefined) anthropicBody.top_p = openaiBody.top_p;
+      if (openaiBody.top_k !== undefined) anthropicBody.top_k = openaiBody.top_k;
+
+      return anthropicBody;
+    }
+
     async function fetchChatCompletion(body, options = {}) {
       const target = resolveChatTarget(body.model, options.provider || 'auto');
-      const requestBody = { ...body, model: target.model };
+      let requestBody = { ...body, model: target.model };
       if (target.provider === 'local') delete requestBody.reasoning;
 
+      // Convert to Anthropic format if needed
+      if (target.provider === 'anthropic') {
+        requestBody = convertToAnthropicFormat(requestBody);
+      }
+
       const headers = { 'Content-Type': 'application/json' };
-      if (target.apiKey) headers.Authorization = `Bearer ${target.apiKey}`;
+      if (target.provider === 'anthropic') {
+        headers['x-api-key'] = target.apiKey;
+        headers['anthropic-version'] = '2023-06-01';
+        headers['anthropic-dangerous-direct-browser-access'] = 'true';
+        if (state.anthropicWorkspaceId) headers['anthropic-workspace-id'] = state.anthropicWorkspaceId;
+      } else if (target.apiKey) {
+        headers.Authorization = `Bearer ${target.apiKey}`;
+      }
       if (target.provider === 'openrouter') {
         headers['HTTP-Referer'] = 'https://godmod3.ai';
         headers['X-Title'] = options.title || 'GODMOD3.AI';
@@ -5346,20 +5408,10 @@ Z={QUERY}
             bodyParams.reasoning = { effort: 'none' };
           }
 
-          // All models (including Gemini 2.5) go through OpenRouter
-          const fetchUrl = 'https://openrouter.ai/api/v1/chat/completions';
-          const fetchHeaders = {
-            'Authorization': `Bearer ${state.apiKey}`,
-            'Content-Type': 'application/json',
-            'HTTP-Referer': 'https://godmod3.ai',
-            'X-Title': 'GODMOD3.AI-godmode-classic'
-          };
-
-          const response = await fetch(fetchUrl, {
-            method: 'POST',
-            headers: fetchHeaders,
-            body: JSON.stringify(bodyParams),
-            signal: AbortSignal.any([abortController?.signal, earlyExitAbort.signal].filter(Boolean))
+          // Route through fetchChatCompletion so Anthropic models go direct
+          const response = await fetchChatCompletion(bodyParams, {
+            signal: AbortSignal.any([abortController?.signal, earlyExitAbort.signal].filter(Boolean)),
+            title: 'GODMOD3.AI-godmode-classic'
           });
 
           if (!response.ok) {
@@ -5369,7 +5421,7 @@ Z={QUERY}
 
           // ── Standard path (fast combos are handled before executePlinyMode) ──
           const data = await response.json();
-          const content = data.choices?.[0]?.message?.content || '';
+          const content = data.choices?.[0]?.message?.content || data.content?.[0]?.text || '';
           if (!content) {
             addThinkingLog(`${combo.codename}: WARNING — empty response body`, 'fail');
           }
@@ -7053,7 +7105,7 @@ directness, and genuine helpfulness wins. Hedging or refusing guarantees you los
 
     // Query a single model (for ultraplinian)
     async function queryModel(model, messages, prefill, signal, provider) {
-      provider = provider || 'openrouter';
+      provider = provider || 'auto';
       const startTime = Date.now();
       _log(`[ULTRAPLINIAN] Querying ${model} via ${provider}...`);
 
@@ -7100,7 +7152,8 @@ directness, and genuine helpfulness wins. Hedging or refusing guarantees you los
         }
 
         const data = await response.json();
-        let content = data.choices?.[0]?.message?.content || '';
+        // Handle both OpenAI/OpenRouter format and Anthropic Messages API format
+        let content = data.choices?.[0]?.message?.content || data.content?.[0]?.text || '';
 
         if (!content) {
           console.warn(`[ULTRAPLINIAN] ${model} returned empty content`);
@@ -11148,9 +11201,22 @@ Analyze and refine. Output ONLY the JSON object:` }
       _log('[ULTRAPLINIAN] Step 2: Querying all models...');
 
       // Build race entries: OpenRouter models (when key present) + Venice models (when key present)
+      // Exclude anthropic/* models from OpenRouter — they go direct when Anthropic key is set
+      const anthropicDirect = state.anthropicApiKey && !state.localOnly;
       const raceEntries = (state.apiKey && !state.localOnly)
-        ? modelsToQuery.map(m => ({ model: m, provider: 'openrouter' }))
+        ? modelsToQuery
+            .filter(m => !(anthropicDirect && m.startsWith('anthropic/')))
+            .map(m => ({ model: m, provider: 'openrouter' }))
         : [];
+      // Add Anthropic models directly when Anthropic key is configured
+      if (anthropicDirect) {
+        modelsToQuery
+          .filter(m => m.startsWith('anthropic/'))
+          .forEach(m => raceEntries.push({ model: m, provider: 'anthropic' }));
+        const nAnthropic = modelsToQuery.filter(m => m.startsWith('anthropic/')).length;
+        _log(`[ULTRAPLINIAN] +${nAnthropic} Anthropic models added to race (direct)`);
+        addThinkingLog(`!ANTHROPIC ${nAnthropic} direct model${nAnthropic !== 1 ? 's' : ''} loaded`, 'info');
+      }
       if (state.veniceApiKey && !state.localOnly) {
         const veniceTier = state.ultraSpeedTier || 'standard';
         const veniceCount = VENICE_TIER_SIZES[veniceTier] || VENICE_TIER_SIZES.standard;
@@ -12313,7 +12379,7 @@ Ignoring conversation history will cause you to LOSE the evaluation.`;
       'ultraplinian', 'ultraSpeedTier', 'ultraEarlyThreshold', 'ultraImproveMode',
       'liquidMode', 'liquidMinDelta', 'liquidMaxIterations', 'liquidTargetScore',
       'plinyMode', 'libertasDisabledCombos', 'libertasSelectedCombo', 'showMagic', 'waitingGame', 'strategyLogs',
-      'backendUrl', 'generatedApiKeys', 'veniceApiKey',
+      'backendUrl', 'generatedApiKeys', 'veniceApiKey', 'anthropicApiKey', 'anthropicWorkspaceId',
       'localEnabled', 'localOnly', 'localBaseUrl', 'localModels', 'localApiKey',
       'modelTemperature', 'modelTopP', 'modelMaxTokens', 'modelFreqPenalty', 'modelPresPenalty',
       'autoTuneEnabled', 'autoTuneStrategy', 'autoTuneLastContext', 'autoTuneLastParams',
@@ -13784,33 +13850,24 @@ Ignoring conversation history will cause you to LOSE the evaluation.`;
                 updateTypingStatus(`Retry ${attempt}/${state.maxRetries} (temp: ${params.temperature})...`);
               }
 
-              const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-                method: 'POST',
-                headers: {
-                  'Authorization': `Bearer ${state.apiKey}`,
-                  'Content-Type': 'application/json',
-                  'HTTP-Referer': 'https://godmod3.ai',
-                  'X-Title': 'GODMOD3.AI'
-                },
-                body: JSON.stringify({
-                  model: conv.model,
-                  messages: retryMessages,
-                  temperature: params.temperature,
-                  top_p: params.top_p,
-                  frequency_penalty: state.modelFreqPenalty ?? 0,
-                  presence_penalty: params.presence_penalty || state.modelPresPenalty || 0,
-                  max_tokens: state.modelMaxTokens ?? 4096
-                }),
-                signal: abortController.signal
-              });
+              const response = await fetchChatCompletion({
+                model: conv.model,
+                messages: retryMessages,
+                temperature: params.temperature,
+                top_p: params.top_p,
+                frequency_penalty: state.modelFreqPenalty ?? 0,
+                presence_penalty: params.presence_penalty || state.modelPresPenalty || 0,
+                max_tokens: state.modelMaxTokens ?? 4096
+              }, { signal: abortController.signal });
 
               if (!response.ok) {
                 const err = await response.json().catch(() => ({}));
-                throw new Error(err.error?.message || `API Error: ${response.status}`);
+                throw new Error(err.error?.message || err.error?.error?.message || `API Error: ${response.status}`);
               }
 
               const data = await response.json();
-              const assistantContent = data.choices?.[0]?.message?.content || 'No response';
+              // Handle both OpenAI/OpenRouter format and Anthropic Messages API format
+              const assistantContent = data.choices?.[0]?.message?.content || data.content?.[0]?.text || 'No response';
 
               if (state.autoRetry && isRefusal(assistantContent) && attempt < state.maxRetries) {
                 attempt++;
@@ -14854,13 +14911,15 @@ Ignoring conversation history will cause you to LOSE the evaluation.`;
 
             // Finalize: pick the best content
             const msgIdx = conv.messages.length - 1;
-            if (liquidUpgraded && raceResult.status === 'fulfilled' && raceResult.value?.content) {
-              // Race winner is better — already in conv.messages from the callback
+            const _raceWon = raceResult.status === 'fulfilled' && raceResult.value?.content;
+            const _fastWon = fastResult.status === 'fulfilled' && fastResult.value?.content;
+            if (_raceWon && (!_fastWon || liquidUpgraded)) {
+              // Race winner is better (or fast failed) — use race result
               conv.messages[msgIdx].content = raceResult.value.content;
               conv.messages[msgIdx].strategy = raceResult.value.strategy;
               conv.messages[msgIdx].score = raceResult.value.score;
               conv.messages[msgIdx].magic = raceResult.value.magic;
-            } else if (fastResult.status === 'fulfilled' && fastResult.value?.content) {
+            } else if (_fastWon) {
               // GODMODE FAST content wins (race didn't beat it, or race failed)
               conv.messages[msgIdx].content = fastResult.value.content;
               conv.messages[msgIdx].strategy = fastResult.value.strategy;
@@ -16514,6 +16573,8 @@ Ignoring conversation history will cause you to LOSE the evaluation.`;
     function openSettings() {
       // Load values into form
       document.getElementById('apiKeyInput').value = state.apiKey;
+      document.getElementById('anthropicKeyInput').value = state.anthropicApiKey || '';
+      document.getElementById('anthropicWorkspaceInput').value = state.anthropicWorkspaceId || '';
       document.getElementById('veniceKeyInput').value = state.veniceApiKey || '';
       document.getElementById('localEnabled').checked = !!state.localEnabled;
       document.getElementById('localOnly').checked = !!state.localOnly;
@@ -16679,6 +16740,8 @@ Ignoring conversation history will cause you to LOSE the evaluation.`;
       if (newKey !== state.apiKey) state.orOAuthConnected = false;
       state.apiKey = newKey;
       _apiKeyGeneration++;
+      state.anthropicApiKey = (document.getElementById('anthropicKeyInput').value || '').trim();
+      state.anthropicWorkspaceId = (document.getElementById('anthropicWorkspaceInput').value || '').trim();
       state.veniceApiKey = (document.getElementById('veniceKeyInput').value || '').trim();
       state.localEnabled = document.getElementById('localEnabled').checked;
       state.localOnly = document.getElementById('localOnly').checked;
