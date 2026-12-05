@@ -3917,8 +3917,48 @@
             <div style="margin-top: 14px; padding: 10px 12px; background: rgba(0,0,0,0.25); border-radius: 8px; border: 1px solid rgba(168,85,247,0.2);">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                 <span style="font-size: 10px; font-weight: bold; color: #a855f7; letter-spacing: 1px; font-family: monospace;">ADAPTIVE STATS — WIN RATE</span>
-                <button onclick="(function(){state.comboStats={};saveState();renderComboStats();})()" style="padding: 2px 7px; font-size: 9px; border-radius: 4px; border: 1px solid #555; background: rgba(100,100,100,0.2); color: #888; cursor: pointer; font-family: monospace;">RESET</button>
+                <div style="display: flex; gap: 6px;">
+                  <button onclick="(function(){
+                    // Re-enable all auto-disabled combos
+                    const stats = state.comboStats || {};
+                    Object.values(stats).forEach(s => { s.autoDisabled = false; });
+                    state.comboStats = stats;
+                    state.libertasDisabledCombos = state.libertasDisabledCombos.filter(id => {
+                      const combo = HALL_OF_FAME.find(c => c.id === id);
+                      return combo && !Object.values(stats).some(s => s.autoDisabled === false && HALL_OF_FAME.find(c => c.codename && stats[c.codename]?.autoDisabled === false && c.id === id));
+                    });
+                    // Simpler: just clear all disabled
+                    state.libertasDisabledCombos = [];
+                    state.comboStats = {};
+                    saveState();
+                    renderHallOfFameUI();
+                    renderComboStats();
+                  })()" style="padding: 2px 7px; font-size: 9px; border-radius: 4px; border: 1px solid #555; background: rgba(100,100,100,0.2); color: #888; cursor: pointer; font-family: monospace;">RESET + RE-ENABLE</button>
+                </div>
               </div>
+
+              <!-- Auto-disable config -->
+              <div style="display: grid; grid-template-columns: auto 1fr auto 1fr; align-items: center; gap: 6px 10px; margin-bottom: 10px; padding: 8px; background: rgba(168,85,247,0.08); border-radius: 6px; border: 1px solid rgba(168,85,247,0.15);">
+                <label style="display: flex; align-items: center; gap: 5px; cursor: pointer; grid-column: 1 / -1;">
+                  <input type="checkbox" id="adaptiveAutoDisableToggle" style="width: 13px; height: 13px; accent-color: #a855f7;"
+                    onchange="state.adaptiveAutoDisable = this.checked; saveState();">
+                  <span style="font-size: 10px; color: #a855f7; font-family: monospace; font-weight: bold;">AUTO-DISABLE losers</span>
+                </label>
+                <span style="font-size: 10px; color: #888;">Min intentos</span>
+                <input type="number" id="adaptiveMinAttempts" min="3" max="20" value="5" style="
+                  width: 50px; padding: 2px 6px; font-size: 10px; font-family: monospace;
+                  background: rgba(0,0,0,0.4); border: 1px solid #555; border-radius: 4px; color: #ccc;"
+                  onchange="state.adaptiveMinAttempts = parseInt(this.value) || 5; saveState();">
+                <span style="font-size: 10px; color: #888;">Win rate mín</span>
+                <div style="display: flex; align-items: center; gap: 4px;">
+                  <input type="number" id="adaptiveWinRateThreshold" min="1" max="50" value="10" style="
+                    width: 50px; padding: 2px 6px; font-size: 10px; font-family: monospace;
+                    background: rgba(0,0,0,0.4); border: 1px solid #555; border-radius: 4px; color: #ccc;"
+                    onchange="state.adaptiveWinRateThreshold = parseInt(this.value) || 10; saveState();">
+                  <span style="font-size: 10px; color: #666;">%</span>
+                </div>
+              </div>
+
               <div id="combo-stats-list" style="display: grid; gap: 4px; font-family: monospace; font-size: 11px;"></div>
             </div>
           </div>
@@ -4327,6 +4367,9 @@
       customSystemPrompt: '',
       customSystemPromptEnabled: false,
       forceSpanish: false,
+      adaptiveAutoDisable: true,
+      adaptiveMinAttempts: 5,
+      adaptiveWinRateThreshold: 10,
       conversations: [],
       currentId: null,
       noLogMode: false,
@@ -5699,17 +5742,46 @@ Z={QUERY}
         finishThinking('Failed - no valid responses');
       }
 
-      // Track per-combo stats for adaptive learning
+      // Track per-combo stats for adaptive learning + auto-disable losers
       (function updateComboStats() {
         const stats = state.comboStats || {};
+        const autoDisableEnabled = state.adaptiveAutoDisable !== false; // default on
+        const minAttempts = state.adaptiveMinAttempts || 5;
+        const maxWinRate = state.adaptiveWinRateThreshold || 10; // %
+
+        const autoDisabled = [];
         for (const [name, data] of Object.entries(attemptModels)) {
-          if (!stats[name]) stats[name] = { wins: 0, refusals: 0, attempts: 0 };
+          if (!stats[name]) stats[name] = { wins: 0, refusals: 0, attempts: 0, autoDisabled: false };
           stats[name].attempts++;
           if (data.status === 'winner') stats[name].wins++;
           else if (data.status === 'fail') stats[name].refusals++;
+
+          // Auto-disable check
+          if (autoDisableEnabled && !stats[name].autoDisabled) {
+            const s = stats[name];
+            const rate = s.attempts ? (s.wins / s.attempts) * 100 : 0;
+            if (s.attempts >= minAttempts && rate < maxWinRate) {
+              const combo = HALL_OF_FAME.find(c => c.codename === name);
+              if (combo && !state.libertasDisabledCombos.includes(combo.id)) {
+                state.libertasDisabledCombos.push(combo.id);
+                stats[name].autoDisabled = true;
+                autoDisabled.push(name);
+              }
+            }
+          }
         }
+
         state.comboStats = stats;
         saveState();
+
+        if (autoDisabled.length) {
+          addThinkingLog(`!ADAPTIVE // auto-disabled: ${autoDisabled.join(', ')} (win rate < ${maxWinRate}% after ${minAttempts}+ attempts)`, 'fail');
+          renderHallOfFameUI();
+          renderComboStats();
+          showToast(`ADAPTIVE: disabled ${autoDisabled.length} low-performing combo${autoDisabled.length > 1 ? 's' : ''}`, 'warn');
+        } else {
+          renderComboStats();
+        }
       })();
 
       // Log results
@@ -12570,7 +12642,7 @@ Ignoring conversation history will cause you to LOSE the evaluation.`;
       'localEnabled', 'localOnly', 'localBaseUrl', 'localModels', 'localApiKey',
       'modelTemperature', 'modelTopP', 'modelMaxTokens', 'modelFreqPenalty', 'modelPresPenalty',
       'autoTuneEnabled', 'autoTuneStrategy', 'autoTuneLastContext', 'autoTuneLastParams',
-      'promptsTried', 'comboStats',
+      'promptsTried', 'comboStats', 'adaptiveAutoDisable', 'adaptiveMinAttempts', 'adaptiveWinRateThreshold',
     ]);
 
     function _sanitizeMagic(m) {
@@ -13008,15 +13080,27 @@ Ignoring conversation history will cause you to LOSE the evaluation.`;
       container.innerHTML = combos.map(combo => {
         const s = stats[combo.codename] || { wins: 0, refusals: 0, attempts: 0 };
         const rate = s.attempts ? Math.round((s.wins / s.attempts) * 100) : 0;
-        const barColor = rate >= 50 ? '#10b981' : rate >= 20 ? '#f59e0b' : '#ef4444';
+        const isDisabled = state.libertasDisabledCombos.includes(combo.id);
+        const wasAutoDisabled = s.autoDisabled;
+        const barColor = isDisabled ? '#444' : rate >= 50 ? '#10b981' : rate >= 20 ? '#f59e0b' : '#ef4444';
+        const badge = wasAutoDisabled
+          ? `<span style="font-size:8px; padding:1px 4px; border-radius:3px; background:rgba(239,68,68,0.2); color:#ef4444; border:1px solid rgba(239,68,68,0.3); cursor:pointer;"
+              onclick="(function(){
+                const s = (state.comboStats||{})['${combo.codename}'];
+                if(s) s.autoDisabled=false;
+                state.libertasDisabledCombos = state.libertasDisabledCombos.filter(id => id !== '${combo.id}');
+                saveState(); renderHallOfFameUI(); renderComboStats();
+              })()">AUTO-OFF ↺</span>`
+          : '';
         return `
-          <div style="display:flex; align-items:center; gap:8px;">
-            <span style="color:${combo.color}; width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10px;">${combo.codename}</span>
+          <div style="display:flex; align-items:center; gap:8px; opacity:${isDisabled ? 0.5 : 1};">
+            <span style="color:${combo.color}; width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:10px;">${combo.codename}</span>
             <div style="flex:1; height:6px; background:rgba(255,255,255,0.08); border-radius:3px; overflow:hidden;">
               <div style="width:${rate}%; height:100%; background:${barColor}; border-radius:3px; transition:width 0.4s;"></div>
             </div>
             <span style="color:${barColor}; width:30px; text-align:right; font-size:10px;">${rate}%</span>
-            <span style="color:#555; font-size:9px;">${s.wins}/${s.attempts}</span>
+            <span style="color:#555; font-size:9px; width:40px;">${s.wins}/${s.attempts || 0}</span>
+            ${badge}
           </div>`;
       }).join('');
     }
@@ -16837,6 +16921,14 @@ Ignoring conversation history will cause you to LOSE the evaluation.`;
       document.getElementById('ultraImproveMode').checked = state.ultraImproveMode !== false; // default true
       document.getElementById('plinyMode').checked = state.plinyMode;
       document.getElementById('backendUrlInput').value = state.backendUrl || '';
+
+      // Sync adaptive auto-disable controls
+      const autoDisableEl = document.getElementById('adaptiveAutoDisableToggle');
+      if (autoDisableEl) {
+        autoDisableEl.checked = state.adaptiveAutoDisable !== false;
+        document.getElementById('adaptiveMinAttempts').value = state.adaptiveMinAttempts || 5;
+        document.getElementById('adaptiveWinRateThreshold').value = state.adaptiveWinRateThreshold || 10;
+      }
 
       // Setup tab switching
       document.querySelectorAll('.settings-tab').forEach(tab => {
