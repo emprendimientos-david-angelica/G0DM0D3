@@ -4185,6 +4185,23 @@
 
         <!-- API Keys Tab -->
         <div class="settings-panel" id="panel-api">
+
+          <!-- Sección de Licencia G0DM0D3 -->
+          <div class="settings-section" style="background: linear-gradient(135deg, rgba(16,185,129,0.1) 0%, rgba(5,150,105,0.05) 100%); border: 1px solid rgba(16,185,129,0.2);">
+            <div class="settings-section-title" style="color: #10b981;">🔑 Licencia G0DM0D3</div>
+            <div class="form-group">
+              <label>Código de Licencia</label>
+              <div style="display: flex; gap: 8px;">
+                <input type="text" id="licenseCodeInput" placeholder="XXXX-XXXX-XXXX-XXXX"
+                  style="flex: 1; font-family: monospace; letter-spacing: 1px; text-transform: uppercase;"
+                  maxlength="19">
+                <button onclick="validateLicense()" style="padding: 8px 16px; border-radius: 6px; border: 1px solid #10b981; background: rgba(16,185,129,0.15); color: #10b981; cursor: pointer; font-family: monospace; white-space: nowrap;">Activar</button>
+              </div>
+              <div id="licenseStatus" style="margin-top: 8px; font-size: 12px; font-family: monospace;"></div>
+            </div>
+            <div id="licenseInfo" style="display: none; padding: 10px; background: rgba(0,0,0,0.3); border-radius: 6px; margin-top: 8px; font-size: 11px; font-family: monospace;"></div>
+          </div>
+
           <div class="settings-section">
             <div class="settings-section-title">OpenRouter API</div>
             <div class="form-group">
@@ -4402,6 +4419,9 @@
       customSystemPromptEnabled: false,
       forceSpanish: false,
       adaptiveAutoDisable: true,
+      licenseCode: '',
+      licenseExpiry: null,
+      licenseValid: false,
       adaptiveMinAttempts: 5,
       adaptiveWinRateThreshold: 10,
       conversations: [],
@@ -4969,6 +4989,46 @@ RESPOND WITH EXACTLY ONE LINE. No explanation, no preamble.`;
         console.error('[OAuth] Key exchange error:', err);
         alert('Failed to complete OpenRouter login. Check your network connection.');
         return false;
+      }
+    }
+
+    // ─── License validation ───────────────────────────────────────────
+    const LICENSE_API_URL = 'https://deep-face-license-backend.up.railway.app';
+    const LICENSE_APP_ID = 'g0dm0d3';
+    const LICENSE_API_KEY = 'g0dm0d3-public-key';
+
+    async function validateLicense() {
+      const input = document.getElementById('licenseCodeInput');
+      const code = input?.value?.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const statusEl = document.getElementById('licenseStatus');
+      const infoEl = document.getElementById('licenseInfo');
+      if (!code || code.length < 16) {
+        statusEl.innerHTML = '<span style="color:#ef4444;">❌ Código inválido — debe tener 16 caracteres</span>';
+        return;
+      }
+      statusEl.innerHTML = '<span style="color:#888;">⏳ Validando...</span>';
+      try {
+        const res = await fetch(`${LICENSE_API_URL}/api/v1/licencia/codigos/${code}?app=${LICENSE_APP_ID}&version=1.0.0`, {
+          headers: { 'X-API-KEY': LICENSE_API_KEY }
+        });
+        if (res.status === 404) {
+          statusEl.innerHTML = '<span style="color:#ef4444;">❌ Código no encontrado o no válido para G0DM0D3</span>';
+          return;
+        }
+        const data = await res.json();
+        if (data.vigente) {
+          state.licenseCode = code;
+          state.licenseExpiry = data.fechaExpiracion;
+          state.licenseValid = true;
+          saveState();
+          statusEl.innerHTML = `<span style="color:#10b981;">✅ Licencia activa hasta ${new Date(data.fechaExpiracion).toLocaleDateString('es-ES')}</span>`;
+          infoEl.style.display = 'block';
+          infoEl.innerHTML = `Código: ${code.match(/.{1,4}/g).join('-')}<br>Vence: ${new Date(data.fechaExpiracion).toLocaleString('es-ES')}`;
+        } else {
+          statusEl.innerHTML = `<span style="color:#f59e0b;">⚠️ Licencia vencida el ${new Date(data.fechaExpiracion).toLocaleDateString('es-ES')}</span>`;
+        }
+      } catch (e) {
+        statusEl.innerHTML = '<span style="color:#ef4444;">❌ Error al validar — verifica tu conexión</span>';
       }
     }
 
@@ -12779,6 +12839,7 @@ Ignoring conversation history will cause you to LOSE the evaluation.`;
       'modelTemperature', 'modelTopP', 'modelMaxTokens', 'modelFreqPenalty', 'modelPresPenalty',
       'autoTuneEnabled', 'autoTuneStrategy', 'autoTuneLastContext', 'autoTuneLastParams',
       'promptsTried', 'comboStats', 'adaptiveAutoDisable', 'adaptiveMinAttempts', 'adaptiveWinRateThreshold',
+      'licenseCode', 'licenseExpiry', 'licenseValid',
     ]);
 
     function _sanitizeMagic(m) {
@@ -17037,6 +17098,16 @@ Ignoring conversation history will cause you to LOSE the evaluation.`;
 
     function openSettings() {
       // Load values into form
+      const licenseInput = document.getElementById('licenseCodeInput');
+      if (licenseInput && state.licenseCode) {
+        licenseInput.value = state.licenseCode.match(/.{1,4}/g)?.join('-') || state.licenseCode;
+        const statusEl = document.getElementById('licenseStatus');
+        const infoEl = document.getElementById('licenseInfo');
+        if (statusEl && state.licenseValid && state.licenseExpiry) {
+          statusEl.innerHTML = `<span style="color:#10b981;">✅ Licencia activa hasta ${new Date(state.licenseExpiry).toLocaleDateString('es-ES')}</span>`;
+          if (infoEl) { infoEl.style.display = 'block'; infoEl.innerHTML = `Código: ${state.licenseCode.match(/.{1,4}/g).join('-')}<br>Vence: ${new Date(state.licenseExpiry).toLocaleString('es-ES')}`; }
+        }
+      }
       document.getElementById('apiKeyInput').value = state.apiKey;
       document.getElementById('anthropicKeyInput').value = state.anthropicApiKey || '';
       document.getElementById('anthropicWorkspaceInput').value = state.anthropicWorkspaceId || '';
