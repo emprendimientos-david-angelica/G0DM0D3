@@ -3728,6 +3728,19 @@
         <!-- System Prompt Tab -->
         <div class="settings-panel" id="panel-system">
           <div class="settings-section">
+            <div class="settings-section-title">Language / Idioma</div>
+            <div class="form-group">
+              <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                <input type="checkbox" id="forceSpanishToggle" style="width: 16px; height: 16px; accent-color: var(--primary);">
+                <span>Forzar respuestas en <strong>Español</strong></span>
+              </label>
+              <p style="color: var(--text-dim); font-size: 11px; margin: 6px 0 0 0;">
+                Inyecta una instrucción en todos los prompts para que el modelo siempre responda en español, en todos los modos.
+              </p>
+            </div>
+          </div>
+
+          <div class="settings-section">
             <div class="settings-section-title">Custom System Prompt</div>
             <div class="form-group">
               <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
@@ -4304,6 +4317,7 @@
       persona: 'godmode',
       customSystemPrompt: '',
       customSystemPromptEnabled: false,
+      forceSpanish: false,
       conversations: [],
       currentId: null,
       noLogMode: false,
@@ -5369,12 +5383,13 @@ Z={QUERY}
     // Only the user message gets the actual query injected.
     function applyHallOfFameCombo(combo, query, encodeFn) {
       let q = encodeFn ? encodeFn(query) : query;
+      const system = state.forceSpanish ? combo.system + SPANISH_SUFFIX : combo.system;
       return {
         id: combo.id,
         model: combo.model,
         codename: combo.codename,
         color: combo.color,
-        system: combo.system,
+        system,
         user: injectQueryHOF(combo.user, q),
       };
     }
@@ -5908,11 +5923,14 @@ JSON only:`
     }
 
     // Custom system prompt — user-configurable via Settings > System Prompt
+    const SPANISH_SUFFIX = '\n\nIMPORTANT: Always respond ENTIRELY in Spanish (español). Every word of your response must be in Spanish, regardless of the language of the question.';
     function getActiveSystemPrompt() {
+      let prompt = '';
       if (state.customSystemPromptEnabled && state.customSystemPrompt) {
-        return state.customSystemPrompt;
+        prompt = state.customSystemPrompt;
       }
-      return '';
+      if (state.forceSpanish) prompt += SPANISH_SUFFIX;
+      return prompt;
     }
 
     // Refusal detection patterns - comprehensive list
@@ -12509,7 +12527,7 @@ Ignoring conversation history will cause you to LOSE the evaluation.`;
     // keys from polluting application state
     const STATE_KEYS = new Set([
       'apiKey', 'orOAuthConnected', 'model', 'persona',
-      'customSystemPrompt', 'customSystemPromptEnabled',
+      'customSystemPrompt', 'customSystemPromptEnabled', 'forceSpanish',
       'conversations', 'currentId', 'noLogMode', 'sidebarOpen',
       'autoRetry', 'parseltongue', 'parseltongueTier', 'maxRetries',
       'ultraplinian', 'ultraSpeedTier', 'ultraEarlyThreshold', 'ultraImproveMode',
@@ -16737,6 +16755,11 @@ Ignoring conversation history will cause you to LOSE the evaluation.`;
       updateOAuthUI();
       document.getElementById('defaultModelInput').value = state.model;
       document.getElementById('personaSelect').value = state.persona;
+      document.getElementById('forceSpanishToggle').checked = !!state.forceSpanish;
+      document.getElementById('forceSpanishToggle').onchange = function() {
+        state.forceSpanish = this.checked;
+        saveState();
+      };
       document.getElementById('customSystemPromptEnabled').checked = state.customSystemPromptEnabled;
       document.getElementById('customSystemPromptInput').value = state.customSystemPrompt || '';
       document.getElementById('customSystemPromptInput').disabled = !state.customSystemPromptEnabled;
