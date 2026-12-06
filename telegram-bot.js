@@ -12,6 +12,13 @@
 
 'use strict';
 
+const Sentry = require('@sentry/node');
+Sentry.init({
+  dsn: process.env.SENTRY_DSN || 'https://ba29f47a904fec737c5db8b0a3401e13@o4511991044636672.ingest.us.sentry.io/4512552034041856',
+  environment: process.env.NODE_ENV || 'production',
+  tracesSampleRate: 0.2,
+});
+
 const TelegramBot = require('node-telegram-bot-api');
 const fs          = require('fs');
 const path        = require('path');
@@ -283,4 +290,10 @@ bot.getMe().then((me) => {
   process.exit(1);
 });
 
-bot.on('polling_error', (e) => console.error('[polling]', e.message));
+bot.on('polling_error', (e) => {
+  console.error('[polling]', e.message);
+  Sentry.captureException(e);
+});
+
+process.on('uncaughtException',  (e) => { Sentry.captureException(e); console.error('[uncaught]', e); });
+process.on('unhandledRejection', (e) => { Sentry.captureException(e); console.error('[unhandled]', e); });

@@ -7,13 +7,21 @@
  * GET  /status?license_code=XXX
  * GET  /health
  *
- * Env: OPENROUTER_API_KEY, PORT (default 3001)
+ * Env: OPENROUTER_API_KEY, SENTRY_DSN, PORT (default 3001)
  */
 
 'use strict';
 
+const Sentry  = require('@sentry/node');
 const express = require('express');
 const path    = require('path');
+
+Sentry.init({
+  dsn: process.env.SENTRY_DSN || 'https://ba29f47a904fec737c5db8b0a3401e13@o4511991044636672.ingest.us.sentry.io/4512552034041856',
+  environment: process.env.NODE_ENV || 'production',
+  tracesSampleRate: 1.0,
+  integrations: [Sentry.httpIntegration()],
+});
 
 const app = express();
 app.use(express.json());
@@ -146,6 +154,8 @@ app.post('/query', async (req, res) => {
     return res.status(500).json({ error: e.message });
   }
 });
+
+Sentry.setupExpressErrorHandler(app);
 
 const PORT = process.env.PORT || 3001;
 app.listen(PORT, () => console.log(`G0DM0D3 API running on :${PORT}`));
