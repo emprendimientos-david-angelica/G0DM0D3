@@ -2,12 +2,10 @@
 /**
  * G0DM0D3 Telegram Bot
  *
- * Sells G0DM0D3 access and processes AI queries for licensed users.
- *
  * Env:
  *   TELEGRAM_BOT_TOKEN   — BotFather token
- *   G0DM0D3_API_URL      — URL of api-server.js (default http://localhost:3001)
- *   SESSION_FILE         — path for session persistence (default .bot-sessions.json)
+ *   G0DM0D3_API_URL      — URL del api-server (default http://localhost:3001)
+ *   INTERNAL_SECRET      — clave interna compartida con api-server
  */
 
 'use strict';
@@ -20,44 +18,50 @@ Sentry.init({
 });
 
 const TelegramBot = require('node-telegram-bot-api');
-const fs          = require('fs');
-const path        = require('path');
 
-// ── Config ────────────────────────────────────────────────────────────────────
+const TOKEN           = process.env.TELEGRAM_BOT_TOKEN;
+const API_URL         = (process.env.G0DM0D3_API_URL || 'http://localhost:3001').replace(/\/$/, '');
+const INTERNAL_SECRET = process.env.INTERNAL_SECRET || 'g0dm0d3-internal-2024';
 
-const TOKEN       = process.env.TELEGRAM_BOT_TOKEN;
-const API_URL     = (process.env.G0DM0D3_API_URL || 'http://localhost:3001').replace(/\/$/, '');
-const SESSION_FILE = process.env.SESSION_FILE || path.join(__dirname, '.bot-sessions.json');
+if (!TOKEN) { console.error('[ERROR] TELEGRAM_BOT_TOKEN not set'); process.exit(1); }
 
-if (!TOKEN) {
-  console.error('[ERROR] TELEGRAM_BOT_TOKEN not set');
-  process.exit(1);
-}
+// ── Planes ────────────────────────────────────────────────────────────────────
 
-// ── Session store ─────────────────────────────────────────────────────────────
+const PLANES = {
+  DIARIO:     { stars: 150,  label: '1 día',    emoji: '🔵', usd: '$2.99'  },
+  SEMANAL:    { stars: 500,  label: '1 semana', emoji: '🟢', usd: '$9.99'  },
+  MENSUAL:    { stars: 1250, label: '1 mes',    emoji: '🟡', usd: '$24.99' },
+  TRIMESTRAL: { stars: 2500, label: '3 meses',  emoji: '🟠', usd: '$49.99' },
+};
 
-function loadSessions() {
+// ── Sesiones (almacenadas en api-server, persisten entre reinicios del bot) ───
+
+const internalHeaders = { 'Content-Type': 'application/json', 'x-internal': INTERNAL_SECRET };
+
+async function getSession(chatId) {
   try {
-    if (fs.existsSync(SESSION_FILE)) return JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8'));
+    const res = await fetch(`${API_URL}/sessions/${chatId}`, { headers: { 'x-internal': INTERNAL_SECRET } });
+    if (res.status === 404 || res.status === 403) return {};
+    return (await res.json()) || {};
+  } catch { return {}; }
+}
+
+async function saveSession(chatId, licenseCode) {
+  try {
+    await fetch(`${API_URL}/sessions/${chatId}`, {
+      method: 'POST', headers: internalHeaders,
+      body: JSON.stringify({ licenseCode }),
+    });
   } catch {}
-  return {};
 }
 
-function saveSessions(sessions) {
-  try { fs.writeFileSync(SESSION_FILE, JSON.stringify(sessions, null, 2)); } catch {}
-}
-
-const sessions = loadSessions();
-
-function getSession(chatId) {
-  if (!sessions[chatId]) sessions[chatId] = { licenseCode: null, lastActive: Date.now() };
-  return sessions[chatId];
-}
-
-function setLicense(chatId, code) {
-  getSession(chatId).licenseCode = code;
-  getSession(chatId).lastActive  = Date.now();
-  saveSessions(sessions);
+async function clearSession(chatId) {
+  try {
+    await fetch(`${API_URL}/sessions/${chatId}`, {
+      method: 'POST', headers: internalHeaders,
+      body: JSON.stringify({ licenseCode: null }),
+    });
+  } catch {}
 }
 
 // ── API helpers ───────────────────────────────────────────────────────────────
@@ -69,18 +73,27 @@ async function checkStatus(licenseCode) {
   return res.json();
 }
 
-async function query(licenseCode, text) {
+async function queryAI(licenseCode, text) {
   const res = await fetch(`${API_URL}/query`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ license_code: licenseCode, query: text }),
   });
   const data = await res.json();
-  if (!res.ok) throw Object.assign(new Error(data.error || 'query failed'), { status: res.status, data });
+  if (!res.ok) throw Object.assign(new Error(data.error || 'query failed'), { status: res.status });
   return data;
 }
 
-// ── Telegram helpers ──────────────────────────────────────────────────────────
+async function generateLicense(vigencia) {
+  const res = await fetch(`${API_URL}/internal/generate-license`, {
+    method: 'POST', headers: internalHeaders,
+    body: JSON.stringify({ vigencia }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `license gen ${res.status}`);
+  return data;
+}
+
+// ── Bot ───────────────────────────────────────────────────────────────────────
 
 const bot = new TelegramBot(TOKEN, { polling: true });
 
@@ -94,164 +107,179 @@ function sendLong(chatId, text, opts = {}) {
   );
 }
 
-function md(text) {
-  return text.replace(/[_*[\]()~`>#+\-=|{}.!\\]/g, '\\$&');
-}
-
-// ── Message templates ─────────────────────────────────────────────────────────
-
-const WELCOME = `🧠 *Bienvenido a G0DM0D3 Bot*
-
-IA sin restricciones — responde lo que otros no pueden.
-
-📋 *Comandos:*
-/planes — Ver precios y planes
-/activar CODE — Activar tu licencia
-/estado — Ver estado de tu licencia
-/ayuda — Ayuda completa
-
-¿Ya tienes código? Usa /activar TU-CODIGO
-
-¿No tienes? Usa /planes para ver opciones.`;
-
-const PLANES = `💰 *Planes G0DM0D3*
-
-━━━━━━━━━━━━━━━━━━━━
-🔵 *DIARIO* — $2.99
-  • 1 día de acceso completo
-  • Ideal para probar
-
-🟢 *SEMANAL* — $9.99
-  • 7 días de acceso
-  • Mejor relación costo/uso
-
-🟡 *MENSUAL* — $24.99 ⭐ Más popular
-  • 30 días de acceso
-  • $0.83/día
-
-🟠 *TRIMESTRAL* — $49.99
-  • 90 días de acceso
-  • $0.56/día — 32% de ahorro
-━━━━━━━━━━━━━━━━━━━━
-
-📩 Para comprar, escribe: /comprar`;
-
-const AYUDA = `ℹ️ *Ayuda G0DM0D3 Bot*
-
-*¿Cómo usar?*
-1. Compra un plan con /comprar
-2. Activa tu código: /activar TU-CODIGO
-3. ¡Escríbeme cualquier pregunta!
-
-*Comandos:*
-/start — Inicio
-/planes — Ver precios
-/activar CODE — Activar licencia
-/estado — Ver vigencia
-/ayuda — Esta ayuda
-/comprar — Instrucciones de compra
-
-*¿Problemas?*
-Contacta soporte enviando /soporte`;
-
-const COMPRAR = `🛒 *¿Cómo comprar?*
-
-1. Elige tu plan con /planes
-2. Realiza el pago al método indicado
-3. Recibirás tu código de activación
-4. Actívalo con: /activar TU-CODIGO
-
-📞 Para procesar tu compra escribe:
-_"Quiero comprar plan [DIARIO/SEMANAL/MENSUAL/TRIMESTRAL]"_
-
-Un agente te atenderá pronto. 🤖`;
-
-// ── Handlers ──────────────────────────────────────────────────────────────────
+// ── Comandos ──────────────────────────────────────────────────────────────────
 
 bot.onText(/\/start/, (msg) => {
-  bot.sendMessage(msg.chat.id, WELCOME, { parse_mode: 'Markdown' });
+  bot.sendMessage(msg.chat.id,
+    `🧠 *Bienvenido a G0DM0D3*\n\nIA sin restricciones — responde lo que otros no pueden.\n\n*Comandos:*\n/planes — Ver precios\n/comprar — Pagar con Telegram ⭐\n/activar CODIGO — Activar licencia manual\n/estado — Ver tu licencia\n/ayuda — Ayuda`,
+    { parse_mode: 'Markdown' }
+  );
 });
 
 bot.onText(/\/planes/, (msg) => {
-  bot.sendMessage(msg.chat.id, PLANES, { parse_mode: 'Markdown' });
+  const lines = Object.entries(PLANES).map(([k, p]) =>
+    `${p.emoji} *${k}* — ${p.usd} _(${p.stars} ⭐)_\n  • ${p.label} de acceso`
+  ).join('\n\n');
+  bot.sendMessage(msg.chat.id,
+    `💰 *Planes G0DM0D3*\n\n${lines}\n\n_Paga directamente con Telegram Stars:_\n/comprar`,
+    { parse_mode: 'Markdown' }
+  );
 });
 
 bot.onText(/\/ayuda/, (msg) => {
-  bot.sendMessage(msg.chat.id, AYUDA, { parse_mode: 'Markdown' });
+  bot.sendMessage(msg.chat.id,
+    `ℹ️ *Ayuda G0DM0D3*\n\n*Pasos:*\n1. Usa /comprar y elige un plan\n2. Paga con tus Telegram Stars ⭐\n3. ¡Tu acceso se activa automáticamente!\n\n*O si tienes un código:*\n/activar TU-CODIGO\n\n*Otros comandos:*\n/estado — Ver vigencia de tu licencia\n/planes — Ver precios`,
+    { parse_mode: 'Markdown' }
+  );
 });
 
+// /comprar — teclado inline con planes
 bot.onText(/\/comprar/, (msg) => {
-  bot.sendMessage(msg.chat.id, COMPRAR, { parse_mode: 'Markdown' });
+  bot.sendMessage(msg.chat.id, '🛒 *Elige tu plan:*', {
+    parse_mode: 'Markdown',
+    reply_markup: {
+      inline_keyboard: Object.entries(PLANES).map(([k, p]) => ([{
+        text: `${p.emoji} ${k} ${p.usd} — ${p.stars} ⭐`,
+        callback_data: `buy_${k}`,
+      }])),
+    },
+  });
 });
 
+// Selección de plan → envía factura de Telegram Stars
+bot.on('callback_query', async (query) => {
+  const chatId = query.message.chat.id;
+  if (!query.data.startsWith('buy_')) return;
+  const key  = query.data.replace('buy_', '');
+  const plan = PLANES[key];
+  if (!plan) return;
+
+  bot.answerCallbackQuery(query.id);
+
+  try {
+    await bot.sendInvoice(
+      chatId,
+      `G0DM0D3 ${key}`,
+      `${plan.label} de acceso completo a G0DM0D3 AI sin restricciones.`,
+      key,          // payload (vigencia)
+      '',           // provider_token vacío = Telegram Stars
+      'XTR',        // currency Stars
+      [{ label: `G0DM0D3 ${key}`, amount: plan.stars }]
+    );
+  } catch (e) {
+    console.error('[invoice]', e.message);
+    Sentry.captureException(e);
+    bot.sendMessage(chatId, '⚠️ No se pudo generar la factura. Intenta de nuevo con /comprar');
+  }
+});
+
+// Aprobar pago antes de procesar
+bot.on('pre_checkout_query', (query) => {
+  bot.answerPreCheckoutQuery(query.id, true).catch((e) => {
+    console.error('[pre_checkout]', e.message);
+    Sentry.captureException(e);
+  });
+});
+
+// Pago exitoso → generar licencia automáticamente
+bot.on('message', async (msg) => {
+  if (!msg.successful_payment) return;
+  const chatId   = msg.chat.id;
+  const vigencia = msg.successful_payment.invoice_payload;
+
+  bot.sendMessage(chatId, '✅ ¡Pago recibido! Generando tu licencia…');
+
+  try {
+    const lic = await generateLicense(vigencia);
+    await saveSession(chatId, lic.codigo);
+
+    const plan = PLANES[vigencia] || {};
+    const expiry = lic.fechaExpiracion
+      ? new Date(lic.fechaExpiracion).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })
+      : '—';
+
+    bot.sendMessage(chatId,
+      `🧠 *¡Listo! Tu acceso G0DM0D3 está activo*\n\n` +
+      `Plan: *${vigencia}* ${plan.emoji || ''}\n` +
+      `Vence: ${expiry}\n` +
+      `Código: \`${lic.codigo}\`\n\n` +
+      `_Guarda el código por si necesitas reactivar._\n\n` +
+      `¡Ahora pregúntame lo que quieras! 🚀`,
+      { parse_mode: 'Markdown' }
+    );
+  } catch (e) {
+    console.error('[generate-license]', e.message);
+    Sentry.captureException(e);
+    bot.sendMessage(chatId,
+      '⚠️ Pago recibido pero hubo un error al generar la licencia. Contacta soporte con tu comprobante de pago.'
+    );
+  }
+});
+
+// /activar — activación manual con código
 bot.onText(/\/activar(?:\s+(.+))?/, async (msg, match) => {
   const chatId = msg.chat.id;
   const code   = (match[1] || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-  if (!code) {
-    return bot.sendMessage(chatId, '⚠️ Uso: /activar TU-CODIGO\nEjemplo: /activar ABC123XYZ');
-  }
+  if (!code) return bot.sendMessage(chatId, '⚠️ Uso: /activar TU-CODIGO\nEjemplo: /activar ABC123XYZ');
 
-  bot.sendMessage(chatId, '🔍 Verificando código...');
+  bot.sendMessage(chatId, '🔍 Verificando código…');
 
   try {
     const status = await checkStatus(code);
-    if (!status) {
-      return bot.sendMessage(chatId, '❌ Código no encontrado. Verifica que sea correcto.');
-    }
-    if (!status.vigente) {
-      return bot.sendMessage(chatId, `⏰ Código expirado el ${status.fechaExpiracion || 'fecha desconocida'}. Usa /comprar para renovar.`);
-    }
-    setLicense(chatId, code);
-    const expiry = status.fechaExpiracion ? ` (vence: ${status.fechaExpiracion})` : '';
-    bot.sendMessage(chatId, `✅ ¡Licencia activada!${expiry}\n\nAhora puedes hacerme cualquier pregunta. 🧠`);
+    if (!status)        return bot.sendMessage(chatId, '❌ Código no encontrado. Verifica que sea correcto.');
+    if (!status.vigente) return bot.sendMessage(chatId, `⏰ Código vencido. Usa /comprar para renovar.`);
+
+    await saveSession(chatId, code);
+    const expiry = status.fechaExpiracion
+      ? new Date(status.fechaExpiracion).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })
+      : '';
+    bot.sendMessage(chatId, `✅ ¡Licencia activada!${expiry ? ` Vence: ${expiry}` : ''}\n\nAhora pregúntame lo que quieras. 🧠`);
   } catch (e) {
     console.error('[activar]', e.message);
+    Sentry.captureException(e);
     bot.sendMessage(chatId, '⚠️ Error al verificar. Intenta de nuevo en un momento.');
   }
 });
 
+// /estado
 bot.onText(/\/estado/, async (msg) => {
   const chatId = msg.chat.id;
-  const sess   = getSession(chatId);
+  const sess   = await getSession(chatId);
 
-  if (!sess.licenseCode) {
-    return bot.sendMessage(chatId, '❌ No tienes licencia activa. Usa /activar TU-CODIGO');
-  }
-
-  bot.sendMessage(chatId, '🔍 Consultando estado...');
+  if (!sess?.licenseCode) return bot.sendMessage(chatId, '❌ No tienes licencia activa.\n\n/comprar — Pagar con Stars ⭐\n/activar CODIGO — Activar con código');
 
   try {
     const status = await checkStatus(sess.licenseCode);
     if (!status) {
-      setLicense(chatId, null);
+      await clearSession(chatId);
       return bot.sendMessage(chatId, '❌ Tu licencia ya no existe. Usa /comprar para adquirir una nueva.');
     }
     const icon   = status.vigente ? '✅' : '⏰';
     const estado = status.vigente ? 'ACTIVA' : 'EXPIRADA';
-    const expiry = status.fechaExpiracion ? `\nVencimiento: ${status.fechaExpiracion}` : '';
-    bot.sendMessage(chatId, `${icon} Licencia: ${sess.licenseCode}\nEstado: ${estado}${expiry}`);
+    const expiry = status.fechaExpiracion
+      ? new Date(status.fechaExpiracion).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })
+      : '';
+    bot.sendMessage(chatId, `${icon} Licencia: \`${sess.licenseCode}\`\nEstado: *${estado}*${expiry ? `\nVence: ${expiry}` : ''}`, { parse_mode: 'Markdown' });
   } catch (e) {
     console.error('[estado]', e.message);
     bot.sendMessage(chatId, '⚠️ Error al consultar. Intenta de nuevo.');
   }
 });
 
-// General message handler — AI query
+// Mensajes generales → consulta IA
 bot.on('message', async (msg) => {
   const chatId = msg.chat.id;
   const text   = msg.text || '';
 
-  // Skip commands
-  if (text.startsWith('/')) return;
+  if (text.startsWith('/') || msg.successful_payment) return;
   if (!text.trim()) return;
 
-  const sess = getSession(chatId);
+  const sess = await getSession(chatId);
 
-  if (!sess.licenseCode) {
-    return bot.sendMessage(
-      chatId,
-      '🔒 Necesitas una licencia activa.\n\n/activar TU-CODIGO — para activar\n/planes — para ver precios'
+  if (!sess?.licenseCode) {
+    return bot.sendMessage(chatId,
+      '🔒 Necesitas acceso activo.\n\n/comprar — Pagar con Telegram Stars ⭐\n/activar CODIGO — Activar con código'
     );
   }
 
@@ -259,22 +287,23 @@ bot.on('message', async (msg) => {
   bot.sendChatAction(chatId, 'typing');
 
   try {
-    const result = await query(sess.licenseCode, text);
+    const result = await queryAI(sess.licenseCode, text);
     clearInterval(typing);
     const response = result.response || '(sin respuesta)';
     const footer   = `\n\n_— vía ${result.model || 'g0dm0d3'}_`;
     await sendLong(chatId, response + footer, { parse_mode: 'Markdown' });
   } catch (e) {
     clearInterval(typing);
-    console.error('[query]', e.message, e.data);
+    console.error('[query]', e.message);
+    Sentry.captureException(e);
 
     if (e.status === 401) {
-      setLicense(chatId, null);
+      await clearSession(chatId);
       return bot.sendMessage(chatId, '❌ Licencia inválida. Usa /activar con un código válido.');
     }
     if (e.status === 403) {
-      setLicense(chatId, null);
-      return bot.sendMessage(chatId, `⏰ Licencia expirada. Usa /comprar para renovar.`);
+      await clearSession(chatId);
+      return bot.sendMessage(chatId, `⏰ Licencia vencida. Usa /comprar para renovar.`);
     }
     bot.sendMessage(chatId, '⚠️ Error al consultar la IA. Intenta de nuevo en un momento.');
   }
@@ -285,10 +314,7 @@ bot.on('message', async (msg) => {
 bot.getMe().then((me) => {
   console.log(`[G0DM0D3 Bot] @${me.username} online — ${new Date().toISOString()}`);
   console.log(`[G0DM0D3 Bot] API → ${API_URL}`);
-}).catch((e) => {
-  console.error('[ERROR] Bot init failed:', e.message);
-  process.exit(1);
-});
+}).catch((e) => { console.error('[ERROR] Bot init failed:', e.message); process.exit(1); });
 
 bot.on('polling_error', (e) => {
   console.error('[polling]', e.message);

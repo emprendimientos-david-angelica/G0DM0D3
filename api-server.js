@@ -27,12 +27,39 @@ const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-const LICENSE_BACKEND = 'https://deep-face-license-backend-nzfy62onia-ue.a.run.app';
-const LICENSE_API_KEY = 'JOFqfXIrvLYh0oLWmMZdn6fvTi9aiOO4bXIoPFfhnh4=';
-const LICENSE_APP    = 'g0dm0d3';
+const LICENSE_BACKEND   = 'https://deep-face-license-backend-nzfy62onia-ue.a.run.app';
+const LICENSE_API_KEY   = 'JOFqfXIrvLYh0oLWmMZdn6fvTi9aiOO4bXIoPFfhnh4=';
+const LICENSE_APP       = 'g0dm0d3';
+const INTERNAL_SECRET   = process.env.INTERNAL_SECRET || 'g0dm0d3-internal-2024';
 
 // Cache de licencias validadas (5 min TTL)
 const licenseCache = new Map();
+
+// Sesiones Telegram: chatId → { licenseCode, lastActive }
+const botSessions = new Map();
+
+// Token admin cacheado (se usa para generar licencias)
+let _adminToken    = null;
+let _adminTokenExp = 0;
+
+async function getAdminToken() {
+  if (_adminToken && Date.now() < _adminTokenExp) return _adminToken;
+  const res = await fetch(`${LICENSE_BACKEND}/api/v1/admin/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD }),
+  });
+  if (!res.ok) throw new Error(`Admin login failed: ${res.status}`);
+  const { token } = await res.json();
+  _adminToken    = token;
+  _adminTokenExp = Date.now() + 23 * 60 * 60 * 1000;
+  return token;
+}
+
+function checkInternal(req, res, next) {
+  if (req.headers['x-internal'] !== INTERNAL_SECRET) return res.status(403).json({ error: 'forbidden' });
+  next();
+}
 
 const MODELS = {
   dolphin: {
@@ -151,6 +178,44 @@ app.post('/query', async (req, res) => {
     const winner = results[0];
     return res.json({ response: winner.text, model: winner.model, score: winner.score });
   } catch (e) {
+    return res.status(500).json({ error: e.message });
+  }
+});
+
+// ── Sesiones del bot (acceso interno) ────────────────────────────────────────
+
+app.get('/sessions/:chatId', checkInternal, (req, res) => {
+  const sess = botSessions.get(req.params.chatId);
+  res.json(sess || null);
+});
+
+app.post('/sessions/:chatId', checkInternal, (req, res) => {
+  const { licenseCode } = req.body || {};
+  if (licenseCode) {
+    botSessions.set(req.params.chatId, { licenseCode, lastActive: Date.now() });
+  } else {
+    botSessions.delete(req.params.chatId);
+  }
+  res.json({ ok: true });
+});
+
+// ── Generar licencia (lo llama el bot tras pago exitoso) ──────────────────────
+
+app.post('/internal/generate-license', checkInternal, async (req, res) => {
+  const { vigencia } = req.body || {};
+  if (!vigencia) return res.status(400).json({ error: 'vigencia required' });
+  try {
+    const token  = await getAdminToken();
+    const licRes = await fetch(`${LICENSE_BACKEND}/api/v1/licencia/codigos`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body:    JSON.stringify({ app: LICENSE_APP, vigencia }),
+    });
+    const lic = await licRes.json();
+    if (!licRes.ok) throw new Error(lic.message || `license backend ${licRes.status}`);
+    return res.json(lic);
+  } catch (e) {
+    Sentry.captureException(e);
     return res.status(500).json({ error: e.message });
   }
 });
