@@ -13,9 +13,11 @@
 'use strict';
 
 const express = require('express');
+const path    = require('path');
 
 const app = express();
 app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
 
 const LICENSE_BACKEND = 'https://deep-face-license-backend-nzfy62onia-ue.a.run.app';
 const LICENSE_API_KEY = 'JOFqfXIrvLYh0oLWmMZdn6fvTi9aiOO4bXIoPFfhnh4=';
