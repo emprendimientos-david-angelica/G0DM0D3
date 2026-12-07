@@ -97,14 +97,24 @@ async function generateLicense(vigencia) {
 
 const bot = new TelegramBot(TOKEN, { polling: true });
 
-function sendLong(chatId, text, opts = {}) {
+async function sendLong(chatId, text, opts = {}) {
   const LIMIT = 4000;
   const chunks = [];
   for (let i = 0; i < text.length; i += LIMIT) chunks.push(text.slice(i, i + LIMIT));
-  return chunks.reduce(
-    (p, chunk, idx) => p.then(() => bot.sendMessage(chatId, chunk, idx === 0 ? opts : {})),
-    Promise.resolve()
-  );
+  for (let idx = 0; idx < chunks.length; idx++) {
+    const msgOpts = idx === 0 ? opts : {};
+    try {
+      await bot.sendMessage(chatId, chunks[idx], msgOpts);
+    } catch (e) {
+      if (msgOpts.parse_mode && e.message && e.message.includes('parse entities')) {
+        // Reintenta sin Markdown si Telegram rechaza el formato
+        const { parse_mode, ...plainOpts } = msgOpts;
+        await bot.sendMessage(chatId, chunks[idx], plainOpts);
+      } else {
+        throw e;
+      }
+    }
+  }
 }
 
 // ── Comandos ──────────────────────────────────────────────────────────────────
@@ -290,7 +300,7 @@ bot.on('message', async (msg) => {
     const result = await queryAI(sess.licenseCode, text);
     clearInterval(typing);
     const response = result.response || '(sin respuesta)';
-    const footer   = `\n\n_— vía ${result.model || 'g0dm0d3'}_`;
+    const footer   = `\n\n— vía ${result.model || 'g0dm0d3'}`;
     await sendLong(chatId, response + footer, { parse_mode: 'Markdown' });
   } catch (e) {
     clearInterval(typing);
@@ -317,9 +327,23 @@ bot.getMe().then((me) => {
 }).catch((e) => { console.error('[ERROR] Bot init failed:', e.message); process.exit(1); });
 
 bot.on('polling_error', (e) => {
+  // 409 = otro proceso ya está haciendo polling; solo loguear, no crashear
+  if (e.message && e.message.includes('409')) {
+    console.warn('[polling] 409 Conflict — esperando que el proceso anterior termine');
+    return;
+  }
   console.error('[polling]', e.message);
   Sentry.captureException(e);
 });
+
+// Detener polling limpiamente en shutdown para evitar 409 en redeploys
+async function shutdown() {
+  console.log('[G0DM0D3 Bot] Stopping polling…');
+  try { await bot.stopPolling(); } catch {}
+  process.exit(0);
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT',  shutdown);
 
 process.on('uncaughtException',  (e) => { Sentry.captureException(e); console.error('[uncaught]', e); });
 process.on('unhandledRejection', (e) => { Sentry.captureException(e); console.error('[unhandled]', e); });
