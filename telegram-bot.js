@@ -327,12 +327,13 @@ bot.getMe().then((me) => {
 }).catch((e) => { console.error('[ERROR] Bot init failed:', e.message); process.exit(1); });
 
 bot.on('polling_error', (e) => {
-  // 409 = otro proceso ya está haciendo polling; solo loguear, no crashear
-  if (e.message && e.message.includes('409')) {
-    console.warn('[polling] 409 Conflict — esperando que el proceso anterior termine');
+  const msg = e.message || '';
+  // Errores transitorios del servidor de Telegram — no reportar a Sentry
+  if (msg.includes('409') || msg.includes('502') || msg.includes('429') || msg.includes('EFATAL') || msg.includes('ECONNRESET') || msg.includes('ETIMEDOUT')) {
+    console.warn('[polling] transitorio:', msg.substring(0, 80));
     return;
   }
-  console.error('[polling]', e.message);
+  console.error('[polling]', msg);
   Sentry.captureException(e);
 });
 
