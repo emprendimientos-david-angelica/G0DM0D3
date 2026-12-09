@@ -326,11 +326,30 @@ bot.getMe().then((me) => {
   console.log(`[G0DM0D3 Bot] API → ${API_URL}`);
 }).catch((e) => { console.error('[ERROR] Bot init failed:', e.message); process.exit(1); });
 
+let _pollingRestartTimer = null;
+
 bot.on('polling_error', (e) => {
   const msg = e.message || '';
   // Errores transitorios del servidor de Telegram — no reportar a Sentry
-  if (msg.includes('409') || msg.includes('502') || msg.includes('429') || msg.includes('EFATAL') || msg.includes('ECONNRESET') || msg.includes('ETIMEDOUT')) {
+  if (msg.includes('409') || msg.includes('502') || msg.includes('429') || msg.includes('ECONNRESET') || msg.includes('ETIMEDOUT')) {
     console.warn('[polling] transitorio:', msg.substring(0, 80));
+    return;
+  }
+  // EFATAL = error de red fatal que puede detener el polling; reiniciar tras 5s
+  if (msg.includes('EFATAL')) {
+    console.warn('[polling] EFATAL — reiniciando polling en 5s');
+    if (!_pollingRestartTimer) {
+      _pollingRestartTimer = setTimeout(async () => {
+        _pollingRestartTimer = null;
+        try {
+          await bot.stopPolling();
+          await bot.startPolling();
+          console.log('[polling] reiniciado OK');
+        } catch (err) {
+          console.error('[polling] fallo al reiniciar:', err.message);
+        }
+      }, 5000);
+    }
     return;
   }
   console.error('[polling]', msg);
