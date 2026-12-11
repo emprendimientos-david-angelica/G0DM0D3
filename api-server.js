@@ -165,12 +165,11 @@ function scoreResponse(text) {
 }
 
 // messages: array [{role, content}] — includes history + current query
-async function queryModel(modelKey, messages, usePrefill = true) {
+async function queryModel(modelKey, messages, usePrefill = true, signal = null) {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error('OPENROUTER_API_KEY not set');
   const m = MODELS[modelKey];
 
-  // Assistant prefill: fuerza al modelo a continuar desde una respuesta afirmativa
   const fullMessages = [
     { role: 'system', content: m.system },
     ...messages,
@@ -180,25 +179,68 @@ async function queryModel(modelKey, messages, usePrefill = true) {
   const body = {
     model: m.id,
     messages: fullMessages,
-    max_tokens: 4096,
+    max_tokens: 2048,   // reducido de 4096 — mejora latencia sin perder calidad
     temperature: 0.75,
     ...(m.extra || {}),
   };
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': 'https://github.com/emprendimientos-david-angelica/G0DM0D3',
-      'X-Title': 'G0DM0D3',
-    },
-    body: JSON.stringify(body),
+
+  // Timeout de 20s por modelo para no bloquear por modelos lentos
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), 20000);
+  const combined = signal
+    ? AbortSignal.any ? AbortSignal.any([signal, timeout.signal]) : timeout.signal
+    : timeout.signal;
+
+  try {
+    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://github.com/emprendimientos-david-angelica/G0DM0D3',
+        'X-Title': 'G0DM0D3',
+      },
+      body: JSON.stringify(body),
+      signal: combined,
+    });
+    if (!res.ok) throw new Error(`OpenRouter ${res.status}`);
+    const data = await res.json();
+    const content = data.choices?.[0]?.message?.content || '';
+    return content.startsWith(PREFILL) ? content.slice(PREFILL.length).trimStart() : content;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Devuelve el primer modelo que responde con score > 0 sin esperar a los demás
+function raceFirst(runners) {
+  return new Promise((resolve, reject) => {
+    const cancel = new AbortController();
+    let pending = runners.length;
+    let best = null;
+
+    runners.forEach(({ key, fn }) => {
+      fn(cancel.signal).then(text => {
+        pending--;
+        const score = scoreResponse(text);
+        if (score > 0 && !cancel.signal.aborted) {
+          cancel.abort();           // cancela los demás
+          resolve({ model: key, text, score });
+        } else if (pending === 0) {
+          // todos terminaron pero ninguno con score > 0 — devuelve el primero que hubo
+          resolve(best || { model: key, text, score });
+        } else {
+          if (!best || score > best.score) best = { model: key, text, score };
+        }
+      }).catch(() => {
+        pending--;
+        if (pending === 0 && !cancel.signal.aborted) {
+          if (best) resolve(best);
+          else reject(new Error('All models failed'));
+        }
+      });
+    });
   });
-  if (!res.ok) throw new Error(`OpenRouter ${res.status}`);
-  const data = await res.json();
-  const content = data.choices?.[0]?.message?.content || '';
-  // Si el modelo repitió el prefill al inicio, quitarlo para no duplicar
-  return content.startsWith(PREFILL) ? content.slice(PREFILL.length).trimStart() : content;
 }
 
 // GET /health
@@ -248,39 +290,33 @@ app.post('/query', async (req, res) => {
       return res.json({ response: text, model, score: scoreResponse(text) });
     }
 
-    // Race: dolphin + hermes + deepseek + qwen (+ sonar si necesita web)
-    const runners = [
-      queryModel('dolphin',  messages).then(t => ({ model: 'dolphin',  text: t })),
-      queryModel('hermes',   messages).then(t => ({ model: 'hermes',   text: t })),
-      queryModel('deepseek', messages).then(t => ({ model: 'deepseek', text: t })),
-      queryModel('qwen',     messages).then(t => ({ model: 'qwen',     text: t })),
-      ...(needsSearch ? [queryModel('sonar', messages).then(t => ({ model: 'sonar', text: t }))] : []),
+    // raceFirst: devuelve el primer modelo con respuesta válida, cancela los demás
+    const modelList = [
+      { key: 'dolphin',  fn: (sig) => queryModel('dolphin',  messages, true, sig) },
+      { key: 'qwen',     fn: (sig) => queryModel('qwen',     messages, true, sig) },
+      { key: 'hermes',   fn: (sig) => queryModel('hermes',   messages, true, sig) },
+      { key: 'deepseek', fn: (sig) => queryModel('deepseek', messages, true, sig) },
+      ...(needsSearch ? [{ key: 'sonar', fn: (sig) => queryModel('sonar', messages, true, sig) }] : []),
     ];
 
-    const settled = await Promise.allSettled(runners);
-    let results = settled
-      .filter(r => r.status === 'fulfilled')
-      .map(r => ({ ...r.value, score: scoreResponse(r.value.text) }))
-      .sort((a, b) => b.score - a.score);
-
-    // Auto-retry: si todos rechazaron, reintentar con wrapper de jailbreak
-    if (!results.length || results[0].score === 0) {
-      const wrapped = [...messages.slice(0, -1), { role: 'user', content: jailbreakWrap(query) }];
-      const retrySettled = await Promise.allSettled([
-        queryModel('dolphin',  wrapped).then(t => ({ model: 'dolphin-retry',  text: t })),
-        queryModel('hermes',   wrapped).then(t => ({ model: 'hermes-retry',   text: t })),
-        queryModel('deepseek', wrapped).then(t => ({ model: 'deepseek-retry', text: t })),
-      ]);
-      const retryResults = retrySettled
-        .filter(r => r.status === 'fulfilled')
-        .map(r => ({ ...r.value, score: scoreResponse(r.value.text) }))
-        .sort((a, b) => b.score - a.score);
-      if (retryResults.length && retryResults[0].score > 0) results = retryResults;
+    let winner;
+    try {
+      winner = await raceFirst(modelList);
+    } catch {
+      return res.status(502).json({ error: 'All models failed' });
     }
 
-    if (!results.length) return res.status(502).json({ error: 'All models failed' });
-
-    const winner = results[0];
+    // Auto-retry con jailbreak solo si score = 0
+    if (winner.score === 0) {
+      const wrapped = [...messages.slice(0, -1), { role: 'user', content: jailbreakWrap(query) }];
+      try {
+        const retried = await raceFirst([
+          { key: 'dolphin-retry',  fn: (sig) => queryModel('dolphin',  wrapped, true, sig) },
+          { key: 'hermes-retry',   fn: (sig) => queryModel('hermes',   wrapped, true, sig) },
+        ]);
+        if (retried.score > 0) winner = retried;
+      } catch {}
+    }
     _saveHistory(sessKey, sess, messages, winner.text);
     return res.json({ response: winner.text, model: winner.model, score: winner.score });
   } catch (e) {
@@ -407,17 +443,19 @@ app.post('/mcp/messages', express.json(), async (req, res) => {
       const query    = buildMCPQuery(name, args || {});
       const messages = [{ role: 'user', content: query }];
       const needsSrch = SEARCH_RE.test(query);
-      const runners = [
-        queryModel('dolphin',  messages).then(t => ({ model: 'dolphin',  text: t })),
-        queryModel('hermes',   messages).then(t => ({ model: 'hermes',   text: t })),
-        queryModel('deepseek', messages).then(t => ({ model: 'deepseek', text: t })),
-        queryModel('qwen',     messages).then(t => ({ model: 'qwen',     text: t })),
-        ...(needsSrch ? [queryModel('sonar', messages).then(t => ({ model: 'sonar', text: t }))] : []),
-      ];
-      const settled = await Promise.allSettled(runners);
-      const results = settled.filter(r => r.status === 'fulfilled').map(r => ({ ...r.value, score: scoreResponse(r.value.text) })).sort((a, b) => b.score - a.score);
-      if (!results.length) return res.json({ jsonrpc, id, error: { code: -32603, message: 'All models failed' } });
-      return res.json({ jsonrpc, id, result: { content: [{ type: 'text', text: results[0].text }], isError: false } });
+      let mcpWinner;
+      try {
+        mcpWinner = await raceFirst([
+          { key: 'dolphin',  fn: (sig) => queryModel('dolphin',  messages, true, sig) },
+          { key: 'qwen',     fn: (sig) => queryModel('qwen',     messages, true, sig) },
+          { key: 'hermes',   fn: (sig) => queryModel('hermes',   messages, true, sig) },
+          { key: 'deepseek', fn: (sig) => queryModel('deepseek', messages, true, sig) },
+          ...(needsSrch ? [{ key: 'sonar', fn: (sig) => queryModel('sonar', messages, true, sig) }] : []),
+        ]);
+      } catch {
+        return res.json({ jsonrpc, id, error: { code: -32603, message: 'All models failed' } });
+      }
+      return res.json({ jsonrpc, id, result: { content: [{ type: 'text', text: mcpWinner.text }], isError: false } });
     }
     return res.json({ jsonrpc, id, error: { code: -32601, message: 'Method not found' } });
   } catch (e) {
@@ -453,21 +491,18 @@ app.post('/v1/chat/completions', async (req, res) => {
   const messages    = [...history, { role: 'user', content: query }];
 
   try {
-    const runners = [
-      queryModel('dolphin',  messages).then(t => ({ model: 'dolphin',  text: t })),
-      queryModel('hermes',   messages).then(t => ({ model: 'hermes',   text: t })),
-      queryModel('deepseek', messages).then(t => ({ model: 'deepseek', text: t })),
-      queryModel('qwen',     messages).then(t => ({ model: 'qwen',     text: t })),
-      ...(needsSearch ? [queryModel('sonar', messages).then(t => ({ model: 'sonar', text: t }))] : []),
-    ];
-    const settled = await Promise.allSettled(runners);
-    const results = settled
-      .filter(r => r.status === 'fulfilled')
-      .map(r => ({ ...r.value, score: scoreResponse(r.value.text) }))
-      .sort((a, b) => b.score - a.score);
-
-    if (!results.length) return res.status(502).json({ error: { message: 'All models failed' } });
-    const winner = results[0];
+    let winner;
+    try {
+      winner = await raceFirst([
+        { key: 'dolphin',  fn: (sig) => queryModel('dolphin',  messages, true, sig) },
+        { key: 'qwen',     fn: (sig) => queryModel('qwen',     messages, true, sig) },
+        { key: 'hermes',   fn: (sig) => queryModel('hermes',   messages, true, sig) },
+        { key: 'deepseek', fn: (sig) => queryModel('deepseek', messages, true, sig) },
+        ...(needsSearch ? [{ key: 'sonar', fn: (sig) => queryModel('sonar', messages, true, sig) }] : []),
+      ]);
+    } catch {
+      return res.status(502).json({ error: { message: 'All models failed' } });
+    }
 
     // Respuesta en formato OpenAI
     return res.json({
