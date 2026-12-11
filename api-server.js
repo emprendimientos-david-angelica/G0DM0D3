@@ -340,6 +340,85 @@ app.post('/internal/generate-license', checkInternal, async (req, res) => {
   }
 });
 
+// ── Endpoint OpenAI-compatible para IDEs (VS Code, Cursor, Windsurf, etc.) ───
+// Base URL:  https://web-production-8dc51b87.up.railway.app/v1
+// API Key:   tu código de licencia G0DM0D3
+// Model:     g0dm0d3  (o cualquier string — se ignora, siempre usa el race)
+
+app.post('/v1/chat/completions', async (req, res) => {
+  const authHeader = req.headers['authorization'] || '';
+  const licenseCode = authHeader.replace(/^Bearer\s+/i, '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const { messages: oaiMessages = [], stream = false } = req.body || {};
+
+  if (!licenseCode) return res.status(401).json({ error: { message: 'Authorization header with license code required' } });
+  if (!oaiMessages.length) return res.status(400).json({ error: { message: 'messages array required' } });
+
+  let lic;
+  try { lic = await validateLicense(licenseCode); }
+  catch (e) { return res.status(503).json({ error: { message: 'License service unavailable' } }); }
+  if (!lic)         return res.status(401).json({ error: { message: 'Invalid license code' } });
+  if (!lic.vigente) return res.status(403).json({ error: { message: 'License expired' } });
+
+  // Separar history (todos menos el último user) + última query
+  const lastUser = [...oaiMessages].reverse().find(m => m.role === 'user');
+  const query    = typeof lastUser?.content === 'string' ? lastUser.content : JSON.stringify(lastUser?.content);
+  const history  = oaiMessages.filter(m => m !== lastUser).map(m => ({ role: m.role, content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content) }));
+
+  const needsSearch = SEARCH_RE.test(query);
+  const messages    = [...history, { role: 'user', content: query }];
+
+  try {
+    const runners = [
+      queryModel('dolphin',  messages).then(t => ({ model: 'dolphin',  text: t })),
+      queryModel('hermes',   messages).then(t => ({ model: 'hermes',   text: t })),
+      queryModel('deepseek', messages).then(t => ({ model: 'deepseek', text: t })),
+      queryModel('qwen',     messages).then(t => ({ model: 'qwen',     text: t })),
+      ...(needsSearch ? [queryModel('sonar', messages).then(t => ({ model: 'sonar', text: t }))] : []),
+    ];
+    const settled = await Promise.allSettled(runners);
+    const results = settled
+      .filter(r => r.status === 'fulfilled')
+      .map(r => ({ ...r.value, score: scoreResponse(r.value.text) }))
+      .sort((a, b) => b.score - a.score);
+
+    if (!results.length) return res.status(502).json({ error: { message: 'All models failed' } });
+    const winner = results[0];
+
+    // Respuesta en formato OpenAI
+    return res.json({
+      id:      `chatcmpl-g0dm0d3-${Date.now()}`,
+      object:  'chat.completion',
+      created: Math.floor(Date.now() / 1000),
+      model:   `g0dm0d3-${winner.model}`,
+      choices: [{
+        index:         0,
+        message:       { role: 'assistant', content: winner.text },
+        finish_reason: 'stop',
+      }],
+      usage: {
+        prompt_tokens:     Math.ceil(query.length / 4),
+        completion_tokens: Math.ceil(winner.text.length / 4),
+        total_tokens:      Math.ceil((query.length + winner.text.length) / 4),
+      },
+    });
+  } catch (e) {
+    return res.status(500).json({ error: { message: e.message } });
+  }
+});
+
+// Listar modelos — requerido por la spec OpenAI para que los IDEs detecten el servidor
+app.get('/v1/models', (_req, res) => {
+  res.json({
+    object: 'list',
+    data: [{
+      id:       'g0dm0d3',
+      object:   'model',
+      created:  1700000000,
+      owned_by: 'g0dm0d3',
+    }],
+  });
+});
+
 Sentry.setupExpressErrorHandler(app);
 
 const PORT = process.env.PORT || 3001;
