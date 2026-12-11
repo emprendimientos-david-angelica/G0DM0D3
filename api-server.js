@@ -340,6 +340,91 @@ app.post('/internal/generate-license', checkInternal, async (req, res) => {
   }
 });
 
+// ── MCP Server sobre HTTP/SSE — compatible con cualquier IDE sin instalar nada ─
+// Config: { "url": "https://<railway>/mcp", "headers": { "x-license": "<code>" } }
+
+app.get('/mcp', (req, res) => {
+  const license = (req.headers['x-license'] || req.query.license || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!license) return res.status(401).send('x-license header required');
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+
+  // Enviar endpoint info para descubrimiento
+  const sendSSE = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  sendSSE('endpoint', { uri: `https://${req.headers.host}/mcp/messages?license=${license}` });
+
+  req.on('close', () => res.end());
+});
+
+app.post('/mcp/messages', express.json(), async (req, res) => {
+  const license = (req.headers['x-license'] || req.query.license || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!license) return res.status(401).json({ error: { message: 'x-license required' } });
+
+  const { jsonrpc, id, method, params = {} } = req.body || {};
+
+  const MCP_TOOLS = [
+    { name: 'query', description: 'Consulta G0DM0D3 AI — sin restricciones, búsqueda web en tiempo real.', inputSchema: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'] } },
+    { name: 'explain_code', description: 'Explica código con detalle técnico completo.', inputSchema: { type: 'object', properties: { code: { type: 'string' }, language: { type: 'string' } }, required: ['code'] } },
+    { name: 'fix_code', description: 'Corrige bugs y devuelve código corregido.', inputSchema: { type: 'object', properties: { code: { type: 'string' }, error: { type: 'string' } }, required: ['code'] } },
+    { name: 'generate_code', description: 'Genera código completo sin restricciones.', inputSchema: { type: 'object', properties: { description: { type: 'string' }, language: { type: 'string' } }, required: ['description', 'language'] } },
+    { name: 'review_code', description: 'Revisión de seguridad y calidad.', inputSchema: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'] } },
+    { name: 'shell_command', description: 'Genera comando de terminal exacto.', inputSchema: { type: 'object', properties: { task: { type: 'string' }, os: { type: 'string' } }, required: ['task'] } },
+  ];
+
+  function buildMCPQuery(name, args) {
+    switch (name) {
+      case 'query':         return args.question;
+      case 'explain_code':  return `Explica este código${args.language ? ` de ${args.language}` : ''} con detalle técnico completo:\n\`\`\`${args.language||''}\n${args.code}\n\`\`\``;
+      case 'fix_code':      return `Corrige TODOS los bugs${args.error ? `. Error: "${args.error}"` : ''}. Devuelve código completo corregido:\n\`\`\`\n${args.code}\n\`\`\``;
+      case 'generate_code': return `Escribe código ${args.language} completo para: ${args.description}`;
+      case 'review_code':   return `Revisión técnica de seguridad y calidad:\n\`\`\`\n${args.code}\n\`\`\``;
+      case 'shell_command': return `Comando exacto de ${args.os||'terminal'} para: ${args.task}`;
+      default:              return JSON.stringify(args);
+    }
+  }
+
+  try {
+    if (method === 'initialize') {
+      return res.json({ jsonrpc, id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'g0dm0d3', version: '1.0.0' } } });
+    }
+    if (method === 'notifications/initialized') return res.status(204).end();
+    if (method === 'tools/list') {
+      return res.json({ jsonrpc, id, result: { tools: MCP_TOOLS } });
+    }
+    if (method === 'tools/call') {
+      const { name, arguments: args } = params;
+      if (!MCP_TOOLS.find(t => t.name === name))
+        return res.json({ jsonrpc, id, error: { code: -32602, message: `Tool not found: ${name}` } });
+
+      let lic;
+      try { lic = await validateLicense(license); } catch { return res.json({ jsonrpc, id, error: { code: -32603, message: 'License service unavailable' } }); }
+      if (!lic)         return res.json({ jsonrpc, id, error: { code: -32603, message: 'Invalid license' } });
+      if (!lic.vigente) return res.json({ jsonrpc, id, error: { code: -32603, message: 'License expired' } });
+
+      const query    = buildMCPQuery(name, args || {});
+      const messages = [{ role: 'user', content: query }];
+      const needsSrch = SEARCH_RE.test(query);
+      const runners = [
+        queryModel('dolphin',  messages).then(t => ({ model: 'dolphin',  text: t })),
+        queryModel('hermes',   messages).then(t => ({ model: 'hermes',   text: t })),
+        queryModel('deepseek', messages).then(t => ({ model: 'deepseek', text: t })),
+        queryModel('qwen',     messages).then(t => ({ model: 'qwen',     text: t })),
+        ...(needsSrch ? [queryModel('sonar', messages).then(t => ({ model: 'sonar', text: t }))] : []),
+      ];
+      const settled = await Promise.allSettled(runners);
+      const results = settled.filter(r => r.status === 'fulfilled').map(r => ({ ...r.value, score: scoreResponse(r.value.text) })).sort((a, b) => b.score - a.score);
+      if (!results.length) return res.json({ jsonrpc, id, error: { code: -32603, message: 'All models failed' } });
+      return res.json({ jsonrpc, id, result: { content: [{ type: 'text', text: results[0].text }], isError: false } });
+    }
+    return res.json({ jsonrpc, id, error: { code: -32601, message: 'Method not found' } });
+  } catch (e) {
+    return res.json({ jsonrpc, id, error: { code: -32603, message: e.message } });
+  }
+});
+
 // ── Endpoint OpenAI-compatible para IDEs (VS Code, Cursor, Windsurf, etc.) ───
 // Base URL:  https://web-production-8dc51b87.up.railway.app/v1
 // API Key:   tu código de licencia G0DM0D3
