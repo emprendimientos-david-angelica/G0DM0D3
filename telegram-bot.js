@@ -73,14 +73,22 @@ async function checkStatus(licenseCode) {
   return res.json();
 }
 
-async function queryAI(licenseCode, text) {
+async function queryAI(licenseCode, text, chatId) {
   const res = await fetch(`${API_URL}/query`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ license_code: licenseCode, query: text }),
+    body: JSON.stringify({ license_code: licenseCode, query: text, chat_id: chatId }),
   });
   const data = await res.json();
   if (!res.ok) throw Object.assign(new Error(data.error || 'query failed'), { status: res.status });
   return data;
+}
+
+async function clearHistory(chatId) {
+  try {
+    await fetch(`${API_URL}/sessions/${chatId}/history`, {
+      method: 'DELETE', headers: { 'x-internal': INTERNAL_SECRET },
+    });
+  } catch {}
 }
 
 async function generateLicense(vigencia) {
@@ -138,9 +146,16 @@ bot.onText(/\/planes/, (msg) => {
 
 bot.onText(/\/ayuda/, (msg) => {
   bot.sendMessage(msg.chat.id,
-    `ℹ️ *Ayuda G0DM0D3*\n\n*Pasos:*\n1. Usa /comprar y elige un plan\n2. Paga con tus Telegram Stars ⭐\n3. ¡Tu acceso se activa automáticamente!\n\n*O si tienes un código:*\n/activar TU-CODIGO\n\n*Otros comandos:*\n/estado — Ver vigencia de tu licencia\n/planes — Ver precios`,
+    `ℹ️ *Ayuda G0DM0D3*\n\n*Pasos:*\n1. Usa /comprar y elige un plan\n2. Paga con tus Telegram Stars ⭐\n3. ¡Tu acceso se activa automáticamente!\n\n*O si tienes un código:*\n/activar TU-CODIGO\n\n*Otros comandos:*\n/estado — Ver vigencia de tu licencia\n/planes — Ver precios\n/nuevo — Iniciar conversación nueva (borra el contexto actual)`,
     { parse_mode: 'Markdown' }
   );
+});
+
+// /nuevo — limpiar historial de conversación
+bot.onText(/\/nuevo/, async (msg) => {
+  const chatId = msg.chat.id;
+  await clearHistory(chatId);
+  bot.sendMessage(chatId, '🧹 Conversación reiniciada. Puedes empezar con una nueva pregunta.');
 });
 
 // /comprar — teclado inline con planes
@@ -297,7 +312,7 @@ bot.on('message', async (msg) => {
   bot.sendChatAction(chatId, 'typing');
 
   try {
-    const result = await queryAI(sess.licenseCode, text);
+    const result = await queryAI(sess.licenseCode, text, chatId);
     clearInterval(typing);
     const response = result.response || '(sin respuesta)';
     const footer   = `\n\n— vía ${result.model || 'g0dm0d3'}`;
