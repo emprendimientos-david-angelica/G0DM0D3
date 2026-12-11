@@ -352,9 +352,9 @@ app.get('/mcp', (req, res) => {
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('Access-Control-Allow-Origin', '*');
 
-  // Enviar endpoint info para descubrimiento
-  const sendSSE = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-  sendSSE('endpoint', { uri: `https://${req.headers.host}/mcp/messages?license=${license}` });
+  // MCP spec: endpoint event must be plain URI string, not JSON
+  const msgUrl = `https://${req.headers.host}/mcp/messages?license=${license}`;
+  res.write(`event: endpoint\ndata: ${msgUrl}\n\n`);
 
   req.on('close', () => res.end());
 });
