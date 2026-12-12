@@ -21,9 +21,13 @@ const { Pool } = require('pg');
 let pool = null;
 try {
   if (process.env.DATABASE_URL) {
+    // SSL solo para conexiones externas (sslmode=require en la URL); interno Railway no usa SSL
+    const sslConfig = process.env.DATABASE_URL.includes('sslmode=require')
+      ? { rejectUnauthorized: false }
+      : false;
     pool = new Pool({
       connectionString: process.env.DATABASE_URL,
-      ssl: { rejectUnauthorized: false },
+      ssl: sslConfig,
     });
   }
 } catch (e) {
