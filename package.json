@@ -20,7 +20,6 @@
   },
   "dependencies": {
     "@sentry/node": "^11.23.0",
-    "pg": "^8.11.0",
     "cors": "^2.8.6",
     "express": "^5.2.1",
     "framer-motion": "^11.0.0",
@@ -30,6 +29,7 @@
     "next": "^14.2.0",
     "node-telegram-bot-api": "^0.66.0",
     "openai": "^4.28.0",
+    "pg": "^8.23.1",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-markdown": "^9.0.0",
