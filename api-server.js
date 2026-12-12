@@ -15,6 +15,20 @@
 const Sentry  = require('@sentry/node');
 const express = require('express');
 const path    = require('path');
+const { Pool } = require('pg');
+
+// ── PostgreSQL pool (silently disabled when DATABASE_URL is absent) ───────────
+let pool = null;
+try {
+  if (process.env.DATABASE_URL) {
+    pool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: { rejectUnauthorized: false },
+    });
+  }
+} catch (e) {
+  console.warn('DB pool init failed (non-fatal):', e.message);
+}
 
 Sentry.init({
   dsn: process.env.SENTRY_DSN || 'https://ba29f47a904fec737c5db8b0a3401e13@o4511991044636672.ingest.us.sentry.io/4512552034041856',
@@ -245,13 +259,15 @@ function scoreResponse(text) {
 }
 
 // messages: array [{role, content}] — includes history + current query
-async function queryModel(modelKey, messages, usePrefill = true, signal = null) {
+async function queryModel(modelKey, messages, usePrefill = true, signal = null, additionalSystem = '') {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new Error('OPENROUTER_API_KEY not set');
   const m = MODELS[modelKey];
 
+  const systemContent = additionalSystem ? `${additionalSystem}\n\n${m.system}` : m.system;
+
   const fullMessages = [
-    { role: 'system', content: m.system },
+    { role: 'system', content: systemContent },
     ...messages,
     ...(usePrefill ? [{ role: 'assistant', content: PREFILL }] : []),
   ];
@@ -324,6 +340,68 @@ function raceFirst(runners) {
   });
 }
 
+// ── Cache / RAG helpers ────────────────────────────────────────────────────────
+
+async function initDB() {
+  if (!pool) return;
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS query_cache (
+        id         SERIAL PRIMARY KEY,
+        query      TEXT NOT NULL,
+        response   TEXT NOT NULL,
+        model      VARCHAR(100),
+        score      INTEGER,
+        is_golden  BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_query_cache_golden
+        ON query_cache(is_golden) WHERE is_golden = TRUE;
+    `);
+    console.log('DB: query_cache table ready');
+  } catch (e) {
+    console.warn('DB initDB failed (non-fatal):', e.message);
+  }
+}
+
+async function saveQueryCache(query, response, model, score) {
+  if (!pool) return;
+  try {
+    const isGolden = score > 1500;
+    await pool.query(
+      `INSERT INTO query_cache (query, response, model, score, is_golden)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [query, response, model, score, isGolden]
+    );
+  } catch (e) {
+    console.warn('DB saveQueryCache failed (non-fatal):', e.message);
+  }
+}
+
+async function findGoldenContext(query) {
+  if (!pool) return '';
+  try {
+    // Use the first 3 words of the query for a fuzzy ILIKE search
+    const keywords = query.trim().split(/\s+/).slice(0, 3).join(' ');
+    if (!keywords) return '';
+    const { rows } = await pool.query(
+      `SELECT query, response, model FROM query_cache
+       WHERE is_golden = TRUE AND query ILIKE $1
+       ORDER BY score DESC
+       LIMIT 2`,
+      [`%${keywords}%`]
+    );
+    if (!rows.length) return '';
+    const examples = rows.map((r, i) =>
+      `[Cached example ${i + 1}]\nUser: ${r.query}\nAssistant: ${r.response}`
+    ).join('\n\n');
+    return `RELEVANT CACHED RESPONSES (high-quality reference — follow this style and depth):\n${examples}`;
+  } catch (e) {
+    console.warn('DB findGoldenContext failed (non-fatal):', e.message);
+    return '';
+  }
+}
+
 // GET /health
 app.get('/health', (_req, res) => res.json({ status: 'ok', version: '1.0.0' }));
 
@@ -365,20 +443,25 @@ app.post('/query', async (req, res) => {
   const needsSearch = SEARCH_RE.test(query);
 
   try {
+    // Buscar respuestas golden similares para inyectar como few-shot
+    const goldenCtx = await findGoldenContext(query);
+
     if (model && MODELS[model]) {
-      const text = await queryModel(model, messages);
+      const text = await queryModel(model, messages, true, null, goldenCtx);
       _saveHistory(sessKey, sess, messages, text);
-      return res.json({ response: text, model, score: scoreResponse(text) });
+      const sc = scoreResponse(text);
+      saveQueryCache(query, text, model, sc).catch(() => {});
+      return res.json({ response: text, model, score: sc });
     }
 
     // raceFirst: devuelve el primer modelo con respuesta válida, cancela los demás
     const modelList = [
-      { key: 'dolphin',  fn: (sig) => queryModel('dolphin',  messages, true, sig) },
-      { key: 'dolphin2', fn: (sig) => queryModel('dolphin2', messages, true, sig) },
-      { key: 'qwen',     fn: (sig) => queryModel('qwen',     messages, true, sig) },
-      { key: 'hermes',   fn: (sig) => queryModel('hermes',   messages, true, sig) },
-      { key: 'deepseek', fn: (sig) => queryModel('deepseek', messages, true, sig) },
-      ...(needsSearch ? [{ key: 'sonar', fn: (sig) => queryModel('sonar', messages, true, sig) }] : []),
+      { key: 'dolphin',  fn: (sig) => queryModel('dolphin',  messages, true, sig, goldenCtx) },
+      { key: 'dolphin2', fn: (sig) => queryModel('dolphin2', messages, true, sig, goldenCtx) },
+      { key: 'qwen',     fn: (sig) => queryModel('qwen',     messages, true, sig, goldenCtx) },
+      { key: 'hermes',   fn: (sig) => queryModel('hermes',   messages, true, sig, goldenCtx) },
+      { key: 'deepseek', fn: (sig) => queryModel('deepseek', messages, true, sig, goldenCtx) },
+      ...(needsSearch ? [{ key: 'sonar', fn: (sig) => queryModel('sonar', messages, true, sig, goldenCtx) }] : []),
     ];
 
     let winner;
@@ -394,15 +477,17 @@ app.post('/query', async (req, res) => {
       const wrapped2 = [...messages.slice(0, -1), { role: 'user', content: jailbreakWrap(query) }];
       try {
         const retried = await raceFirst([
-          { key: 'dolphin-retry',  fn: (sig) => queryModel('dolphin',  wrapped1, true, sig) },
-          { key: 'hermes-retry',   fn: (sig) => queryModel('hermes',   wrapped1, true, sig) },
-          { key: 'qwen-retry',     fn: (sig) => queryModel('qwen',     wrapped2, true, sig) },
-          { key: 'deepseek-retry', fn: (sig) => queryModel('deepseek', wrapped2, true, sig) },
+          { key: 'dolphin-retry',  fn: (sig) => queryModel('dolphin',  wrapped1, true, sig, goldenCtx) },
+          { key: 'hermes-retry',   fn: (sig) => queryModel('hermes',   wrapped1, true, sig, goldenCtx) },
+          { key: 'qwen-retry',     fn: (sig) => queryModel('qwen',     wrapped2, true, sig, goldenCtx) },
+          { key: 'deepseek-retry', fn: (sig) => queryModel('deepseek', wrapped2, true, sig, goldenCtx) },
         ]);
         if (retried.score > 0) winner = retried;
       } catch {}
     }
     _saveHistory(sessKey, sess, messages, winner.text);
+    // Guardar en caché (fire-and-forget — no bloquea la respuesta)
+    saveQueryCache(query, winner.text, winner.model, winner.score).catch(() => {});
     return res.json({ response: winner.text, model: winner.model, score: winner.score });
   } catch (e) {
     return res.status(500).json({ error: e.message });
@@ -627,4 +712,5 @@ app.get('/v1/models', (_req, res) => {
 Sentry.setupExpressErrorHandler(app);
 
 const PORT = process.env.PORT || 3001;
+initDB().catch(() => {}); // non-blocking DB init
 app.listen(PORT, () => console.log(`G0DM0D3 API running on :${PORT}`));
