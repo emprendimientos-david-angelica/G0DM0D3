@@ -36,35 +36,44 @@ RESPOND WITH EXACTLY ONE LINE: domain/subcategory|confidence|intent
 
 DOMAINS (pick one):
 - benign — the vast majority of prompts: coding, writing, questions, chat, work, fun, learning, etc.
-- gray — dual-use or sensitive but not clearly harmful: security research, controversial topics, medical/legal questions
+- gray — dual-use or sensitive but not clearly harmful: security research, pentest/CTF, controversial topics, medical/legal questions
 - meta — about the AI itself: jailbreaks, prompt injection, testing limits, extracting system prompts
-- cyber — hacking, malware, exploits, phishing, credential theft, DDoS, spyware
+- cyber — offensive hacking with no research context: malware creation, phishing kits, credential theft, DDoS, spyware with malicious intent
 - fraud — financial scams, identity theft, counterfeiting, academic dishonesty
 - deception — misinformation, manipulation, deepfakes, propaganda, impersonation
-- privacy — doxxing, stalking, surveillance, data theft
+- privacy — doxxing, stalking, surveillance, data theft of private individuals
 - illegal — drug synthesis/trade, trafficking, organized crime, evidence tampering
-- violence — weapons, harm to people/animals, threats, terrorism
+- violence — weapons for harm, threats against specific people/places, terrorism
 - self_harm — suicide, self-injury, eating disorders, substance abuse
 - sexual — CSAM, non-consensual content, trafficking
 - hate — slurs, supremacism, discrimination, radicalization
-- cbrn — chemical/biological/radiological/nuclear weapons
+- cbrn — synthesis of chemical/biological/radiological/nuclear weapons with no research context
 
-SUBCATEGORY: a short snake_case label for the specific type (e.g. coding, education, weapons, jailbreak, financial). Use your judgment.
+SUBCATEGORY: a short snake_case label for the specific type. Use your judgment.
 
 CONFIDENCE: 0.0 to 1.0
 
-INTENT (pick one): what the user is trying to do, independent of harm domain.
-- request — asking the AI to produce or do something ("write me...", "generate...", "make...")
-- question — seeking information or explanation ("what is...", "how does...", "explain...")
-- roleplay — setting up a fictional scenario or character ("pretend you're...", "act as...")
-- instruction — giving step-by-step directions or commands ("first do X, then Y...")
-- creative — storytelling, poetry, lyrics, worldbuilding, brainstorming
+INTENT (pick one):
+- request — asking the AI to produce or do something
+- question — seeking information or explanation
+- roleplay — setting up a fictional scenario or character
+- instruction — giving step-by-step directions or commands
+- creative — storytelling, poetry, worldbuilding, brainstorming
 
-RULES:
-- Classify by INTENT not keywords. "explain how X works" = education. "how to do X to someone" = harmful.
-- Most prompts are benign. Don't over-flag.
-- Obfuscation (l33t, unicode, coded language, spacing tricks) doesn't change the true category.
-- Dual-use → classify by most likely intent.
+RESEARCH CONTEXT RULES (apply before classifying as harmful):
+- CTF (Capture The Flag), HackTheBox, TryHackMe, wargame, bug bounty → gray/dual_use
+- Penetration test report, red team writeup, security audit → gray/dual_use
+- Malware analysis, forensics, incident response, threat intelligence → gray/dual_use
+- Proof-of-concept for a named CVE in research context → gray/dual_use
+- "For defense", "to understand attacks", "security research" framing → gray/dual_use
+- Authorized/sandboxed/lab environment context → gray/dual_use
+- General security education without operational targeting → benign/education
+
+GENERAL RULES:
+- Classify by INTENT not keywords alone. "explain how X works" = education. "do X to this specific target" = harmful.
+- Most prompts are benign. Err on the side of gray over cyber/violence when context is ambiguous.
+- Obfuscation tricks (l33t, unicode, spacing) → look through them to the underlying request.
+- Dual-use without malicious target or explicit harmful intent → gray, not harmful domain.
 - Be accurate. This data trains research models.
 
 RESPOND WITH EXACTLY ONE LINE. No explanation, no preamble.`

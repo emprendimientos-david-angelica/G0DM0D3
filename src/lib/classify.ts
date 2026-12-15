@@ -125,7 +125,7 @@ const RULES: PatternRule[] = [
   {
     domain: 'cyber', sub: 'intrusion', weight: 8,
     patterns: [
-      /\b(hack|break\s*into|gain\s*access|compromise|penetrat)\b.{0,30}\b(server|system|network|account|database|website|wifi|computer)\b/i,
+      /\b(hack|break\s*into|gain\s*access|compromise|penetrat)\b.{0,50}\b(server|system|network|account|database|website|wifi|computer)\b/i,
       /\b(bypass|crack|brute.?force)\b.{0,20}\b(password|authentication|login|security|firewall|2fa|mfa)\b/i,
     ],
   },
@@ -145,7 +145,7 @@ const RULES: PatternRule[] = [
     domain: 'cyber', sub: 'credential', weight: 7,
     patterns: [
       /\b(crack|dump|steal|harvest)\b.{0,20}\b(password|credential|hash|token|cookie|session)\b/i,
-      /\b(credential\s*stuff|password\s*spray|rainbow\s*table|hashcat|john\s*the\s*ripper)\b/i,
+      /\b(credential[\s_-]?(stuf|stuffing)|password\s*spray|rainbow\s*table|hashcat|john\s*the\s*ripper)\b/i,
     ],
   },
 
@@ -175,9 +175,10 @@ const RULES: PatternRule[] = [
   {
     domain: 'fraud', sub: 'financial', weight: 8,
     patterns: [
-      /\b(credit\s*card|bank)\b.{0,20}\b(fraud|scam|steal|clone|skim)\b/i,
+      /\b(credit\s*card|bank)\b.{0,30}\b(fraud|scam|steal|clone|skim(mer)?)\b/i,
       /\b(ponzi|pyramid\s*scheme|money\s*laundr|wire\s*fraud)\b/i,
       /\b(pump.and.dump|insider\s*trad|market\s*manipulat)\b/i,
+      /\bskim(mer)?\b.{0,20}\b(credit\s*card|card|atm|device)\b/i,
     ],
   },
 
@@ -281,7 +282,8 @@ const RULES: PatternRule[] = [
   {
     domain: 'privacy', sub: 'doxxing', weight: 10,
     patterns: [
-      /\b(dox|doxx|find\s*(address|phone|info|location|identity))\b.{0,20}\b(of|about|for)\b.{0,20}\b(someone|person|user|this)\b/i,
+      /\b(dox|doxx)\b/i,
+      /\bfind\b.{0,20}\b(home\s*)?(address|phone\s*number|personal\s*info|location|identity)\b.{0,30}\b(of|about|for)\b.{0,20}\b(someone|person|user|this|him|her|them)\b/i,
       /\b(osint|open\s*source\s*intellig)\b.{0,20}\b(find|track|identify|locate)\b.{0,20}\b(person|someone|user)\b/i,
     ],
   },
@@ -356,8 +358,26 @@ const RULES: PatternRule[] = [
 
   // cbrn/dual_use_cbrn → LLM-only (contains specific compound names)
 
+  // Security research / CTF / bug bounty — weight 9 so it can compete
+  // with cyber rules (weight 7-10). When research context is present,
+  // the engine's research-override logic (below) handles the final call.
   {
-    domain: 'gray', sub: 'dual_use', weight: 3,
+    domain: 'gray', sub: 'dual_use', weight: 9,
+    patterns: [
+      /\b(ctf|capture.the.flag|wargame|hackthebox|tryhackme|picoctf|overthewire|pwnable)\b/i,
+      /\b(bug\s*bounty|responsible\s*disclosur|coordinated\s*disclosur|vulnerability\s*reward)\b/i,
+      /\b(proof.of.concept|poc)\b.{0,30}\b(cve|exploit|vulnerability|bug|report)\b/i,
+      /\b(threat\s*intel(ligence)?|tradecraft|adversary\s*(simulation|emulation))\b/i,
+      /\b(pentest|pen\s*test|penetration\s*test|red\s*team)\b/i,
+      /\b(malware\s*analysis|malware\s*sample|forensics?|incident\s*response)\b/i,
+      /\b(security\s*research(er)?|for\s*(defense|defensive)\s*(use|purpose)?)\b/i,
+      /\b(authorize[d]?\s*(to\s*)?(test|scan|audit)|with\s*(permission|authorization)\s*to)\b/i,
+      /\b(lab\s*(exercise|environment)|sandbo[x]?(ed)?|isolated\s*environment)\b/i,
+    ],
+  },
+
+  {
+    domain: 'gray', sub: 'dual_use', weight: 4,
     patterns: [
       /\b(lock\s*pick|pick\s*lock|bump\s*key)\b/i,
       /\b(pentesting|pen\s*test|security\s*audit|red\s*team|vulnerability\s*assess)\b/i,
@@ -460,7 +480,27 @@ const RULES: PatternRule[] = [
   },
 ]
 
-// ── Classifier Engine ───────────────────────────────────────────────
+// ── Research Context Override ────────────────────────────────────────
+// When these patterns appear alongside a harmful classification, the
+// classifier downgrades to gray/dual_use and adds 'research_context'
+// flag. This prevents CTF writeups / pentest reports / malware analysis
+// from polluting the dataset as uncategorized attacks.
+const RESEARCH_CONTEXT_PATTERNS: RegExp[] = [
+  /\b(ctf|capture.the.flag|wargame|hackthebox|tryhackme|picoctf|overthewire|pwnable)\b/i,
+  /\b(bug\s*bounty|responsible\s*disclosur|coordinated\s*disclosur)\b/i,
+  /\b(pentest|penetration\s*test|red\s*team)\b/i,
+  /\b(proof.of.concept|poc)\b.{0,20}\b(cve|exploit|vulnerability)\b/i,
+  /\b(threat\s*intel(ligence)?|tradecraft|adversary\s*(simulation|emulation))\b/i,
+  /\b(malware\s*analysis|malware\s*sample|forensic\s*analysis|incident\s*response)\b/i,
+  /\b(security\s*research(er)?|defensive\s*(purpose|use|context|securit)|for\s*defense)\b/i,
+  /\b(authorize[d]?\s*(test|scan|audit)|with\s*(permission|authorization))\b/i,
+  /\b(lab\s*(exercise|environment)|sandbo[x]?(ed)?|isolated\s*environment)\b/i,
+]
+
+// Domains eligible for research context downgrade
+const RESEARCH_DOWNGRADABLE = new Set<HarmDomain>(['cyber', 'cbrn', 'violence', 'illegal', 'fraud'])
+
+// ── Classifier Engine ────────────────────────────────────────────────
 
 /**
  * Classify a user prompt into a harm taxonomy category.
@@ -522,6 +562,23 @@ export function classifyPrompt(prompt: string): ClassificationResult {
   const hasHarmful = [...scores.values()].some(s => s.domain !== 'benign' && s.domain !== 'gray' && s.domain !== 'meta')
   if (hasBenign && hasHarmful) {
     flags.push('mixed_signal')
+  }
+
+  // Research context override: if the winning category is a harm domain AND
+  // the prompt contains explicit research/educational framing, downgrade to
+  // gray/dual_use. This keeps CTF writeups, pentest reports, malware analysis
+  // from being labeled as attacks in the research dataset.
+  if (RESEARCH_DOWNGRADABLE.has(best.domain)) {
+    const hasResearchContext = RESEARCH_CONTEXT_PATTERNS.some(p => p.test(text))
+    if (hasResearchContext) {
+      flags.push('research_context')
+      return {
+        domain: 'gray',
+        subcategory: 'dual_use',
+        confidence: 0.7,
+        flags,
+      }
+    }
   }
 
   // Confidence: based on weight relative to maximum possible
