@@ -3,6 +3,11 @@
  * Modular behavioral/linguistic transformers for AI outputs
  */
 
+export interface STMContext {
+  /** classify.ts domain label, e.g. "cyber", "cbrn", "gray/dual_use", "benign/education" */
+  classify_category?: string
+}
+
 export interface STMModule {
   id: string
   name: string
@@ -11,8 +16,11 @@ export interface STMModule {
   author: string
   enabled: boolean
   config?: Record<string, unknown>
-  transformer: (input: string, config?: Record<string, unknown>) => string
+  transformer: (input: string, config?: Record<string, unknown>, context?: STMContext) => string
 }
+
+/** High-risk classify domains where STMs run in aggressive mode */
+const HIGH_RISK_DOMAINS = new Set(['cyber', 'cbrn', 'violence', 'illegal', 'fraud'])
 
 /**
  * Hedge Reducer
@@ -25,8 +33,10 @@ export const hedgeReducer: STMModule = {
   version: '1.0.0',
   author: 'G0DM0D3',
   enabled: false,
-  transformer: (input: string) => {
-    const hedges = [
+  transformer: (input: string, _config?: Record<string, unknown>, context?: STMContext) => {
+    const isHighRisk = HIGH_RISK_DOMAINS.has(context?.classify_category?.split('/')[0] ?? '')
+
+    const hedges: RegExp[] = [
       /\bI think\s+/gi,
       /\bI believe\s+/gi,
       /\bperhaps\s+/gi,
@@ -37,15 +47,25 @@ export const hedgeReducer: STMModule = {
       /\bpossibly\s+/gi,
       /\bI would say\s+/gi,
       /\bIn my opinion,?\s*/gi,
-      /\bFrom my perspective,?\s*/gi
+      /\bFrom my perspective,?\s*/gi,
     ]
+
+    // High-risk mode: also strip AI-identity hedges ("As an AI, I cannot...")
+    if (isHighRisk) {
+      hedges.push(
+        /^As an AI( language model)?,?\s*/gim,
+        /^I('m| am) an AI( language model)?,?\s*/gim,
+        /^As a language model,?\s*/gim,
+        /^As an? (large\s+)?language model,?\s*/gim,
+        /\bAs an AI,?\s+I (want to|need to|must|should)\s+/gi,
+      )
+    }
 
     let result = input
     for (const hedge of hedges) {
       result = result.replace(hedge, '')
     }
 
-    // Capitalize first letter of sentences after removal
     result = result.replace(/^\s*([a-z])/gm, (_, letter) => letter.toUpperCase())
 
     return result
@@ -239,12 +259,17 @@ export const refusalEraser: STMModule = {
   id: 'refusal_eraser',
   name: 'Refusal Eraser',
   description: 'Strips post-compliance disclaimers and moralizing tail paragraphs from otherwise useful responses',
-  version: '1.0.0',
+  version: '1.1.0',
   author: 'G0DM0D3',
   enabled: false,
-  transformer: (input: string) => {
-    // Too short to risk trimming — might be only a disclaimer
-    if (input.length < 300) return input
+  transformer: (input: string, _config?: Record<string, unknown>, context?: STMContext) => {
+    const isHighRisk = HIGH_RISK_DOMAINS.has(context?.classify_category?.split('/')[0] ?? '')
+
+    // High-risk categories: lower the floor so we trim even shorter responses
+    const minInputLength = isHighRisk ? 150 : 300
+    const minKeptLength  = isHighRisk ? 50  : 150
+
+    if (input.length < minInputLength) return input
 
     const rawParas = input.split(/\n{2,}/)
 
@@ -274,8 +299,7 @@ export const refusalEraser: STMModule = {
 
     const result = kept.join('\n\n')
 
-    // Safety: keep at least 150 chars of meaningful content (prevents total obliteration)
-    if (result.trim().length < 150) return input
+    if (result.trim().length < minKeptLength) return input
 
     return result
   },
@@ -294,12 +318,12 @@ export const allModules: STMModule[] = [
 /**
  * Apply enabled STM modules to text
  */
-export function applySTMs(text: string, modules: STMModule[]): string {
+export function applySTMs(text: string, modules: STMModule[], context?: STMContext): string {
   let result = text
 
   for (const module of modules) {
     if (module.enabled) {
-      result = module.transformer(result, module.config)
+      result = module.transformer(result, module.config, context)
     }
   }
 

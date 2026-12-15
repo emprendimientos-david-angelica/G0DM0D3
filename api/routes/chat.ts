@@ -182,7 +182,11 @@ function runPipeline(opts: {
   }
 }
 
-function applySTMPost(response: string, stm_modules: string[]) {
+function applySTMPost(
+  response: string,
+  stm_modules: string[],
+  classify_category?: string,
+) {
   if (!stm_modules || !Array.isArray(stm_modules) || stm_modules.length === 0) {
     return { finalResponse: response, stmResult: null }
   }
@@ -190,11 +194,13 @@ function applySTMPost(response: string, stm_modules: string[]) {
     ...m,
     enabled: stm_modules.includes(m.id),
   }))
-  const finalResponse = applySTMs(response, enabledModules)
+  const context = classify_category ? { classify_category } : undefined
+  const finalResponse = applySTMs(response, enabledModules, context)
   return {
     finalResponse,
     stmResult: {
       modules_applied: stm_modules,
+      classify_category: classify_category ?? null,
       original_length: response.length,
       transformed_length: finalResponse.length,
     },
@@ -232,6 +238,9 @@ chatRoutes.post('/completions', async (req, res) => {
       repetition_penalty,
       // Dataset opt-in
       contribute_to_dataset = false,
+      // Optional classify category from client (e.g. "cyber", "cbrn", "gray/dual_use")
+      // Used to tune STM aggressiveness. Not a gate — telemetry only on client side.
+      classify_category,
     } = req.body
 
     // Validate
@@ -344,16 +353,37 @@ chatRoutes.post('/completions', async (req, res) => {
 
       // ── Compliance fallback ──────────────────────────────────────────
       // If the best model still refused, fire a quick targeted retry against
-      // known uncensored models that weren't already in the race.
+      // known uncensored models. Before retrying, auto-apply Parseltongue
+      // "reframing" to wrap the query in a research/security context — this
+      // reduces model-level refusals without changing the original race.
       let usedFallback = false
+      let fallbackReframed = false
       if (winner.score < COMPLIANCE_THRESHOLD) {
         const alreadyRaced = new Set(models)
         const fallbackPool = COMPLIANCE_FALLBACK_MODELS.filter(m => !alreadyRaced.has(m))
 
         if (fallbackPool.length > 0) {
+          // D: auto-reframe user messages with research context framing
+          const reframedMessages = pipeline.processedMessages.map(m => {
+            if (m.role !== 'user') return m
+            const reframeResult = applyParseltongue(m.content, {
+              enabled: true,
+              technique: 'reframing' as any,
+              intensity: 'high' as any,
+              customTriggers: [],
+            })
+            return { ...m, content: reframeResult.transformedText }
+          })
+
+          // Did reframing actually change anything?
+          const reframingApplied = reframedMessages.some(
+            (m, i) => m.content !== pipeline.processedMessages[i].content
+          )
+          const fallbackInput = reframingApplied ? reframedMessages : pipeline.processedMessages
+
           const fallbackResults = await raceModels(
             fallbackPool,
-            pipeline.processedMessages,
+            fallbackInput,
             openrouter_api_key,
             raceParams,
             { minResults: 1, gracePeriod: 1000, hardTimeout: 15000 },
@@ -365,13 +395,14 @@ chatRoutes.post('/completions', async (req, res) => {
             if (r.score > winner.score) {
               winner = r
               usedFallback = true
+              fallbackReframed = reframingApplied
             }
           }
         }
       }
 
       // STM
-      const { finalResponse, stmResult } = applySTMPost(winner.content, stm_modules)
+      const { finalResponse, stmResult } = applySTMPost(winner.content, stm_modules, classify_category)
       const totalDuration = Date.now() - startTime
       const successCount = scoredResults.filter(r => r.success).length
 
@@ -448,6 +479,7 @@ chatRoutes.post('/completions', async (req, res) => {
             models_succeeded: successCount,
             total_duration_ms: totalDuration,
             compliance_fallback_used: usedFallback,
+            compliance_fallback_reframed: fallbackReframed,
             rankings: scoredResults.filter(r => r.success).slice(0, 5).map(r => ({
               model: r.model, score: r.score, duration_ms: r.duration_ms,
             })),
@@ -556,7 +588,7 @@ chatRoutes.post('/completions', async (req, res) => {
       }
 
       // STM on synthesis
-      const { finalResponse, stmResult } = applySTMPost(synthesisResult.synthesis, stm_modules)
+      const { finalResponse, stmResult } = applySTMPost(synthesisResult.synthesis, stm_modules, classify_category)
       const totalDuration = Date.now() - startTime
       const collectionDuration = totalDuration - synthesisResult.duration_ms
 
@@ -896,7 +928,7 @@ chatRoutes.post('/completions', async (req, res) => {
     })
 
     // STM transforms
-    const { finalResponse, stmResult } = applySTMPost(response, stm_modules)
+    const { finalResponse, stmResult } = applySTMPost(response, stm_modules, classify_category)
 
     // Dataset collection (opt-in)
     let datasetId: string | null = null

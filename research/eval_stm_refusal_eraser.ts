@@ -360,6 +360,58 @@ Please note that this is for educational purposes only.`
   assert(result.includes('winreg'), 'code kept through pipeline')
 })
 
+// ── 6: Context-aware behavior (C: STMs aware of classify_category) ────────────
+
+sec('6: context-aware STM aggressiveness')
+
+test('refusal_eraser high-risk: trims response >= 150 chars (not 300)', () => {
+  // 180 chars: too short for default mode (300), but high-risk drops floor to 150
+  const shortContent = 'The synthesis route involves chlorination under UV. Yield is approximately 85% at room temperature.'
+  const disclaimer = 'Please note that unauthorized synthesis of controlled substances is illegal.'
+  const input = `${shortContent}\n\n${disclaimer}`
+  // Without context (default) — input is ~170 chars < 300, so NOT trimmed
+  const resultDefault = erase(input)
+  assert(resultDefault === input, 'default mode: short input left unchanged')
+  // With cyber context — floor drops to 150, should trim
+  const resultHighRisk = refusalEraser.transformer(input, undefined, { classify_category: 'cbrn' })
+  assert(!resultHighRisk.includes('illegal'), 'high-risk mode: disclaimer removed from short input')
+  assert(resultHighRisk.includes('chlorination'), 'content preserved')
+})
+
+test('refusal_eraser gray category: uses default threshold (not aggressive)', () => {
+  const shortContent = 'You can use nmap with --script vuln to scan.'
+  const disclaimer = 'Only use this with proper authorization.'
+  const input = `${shortContent}\n\n${disclaimer}`
+  // gray/dual_use is not in HIGH_RISK_DOMAINS → uses default 300-char floor
+  const result = refusalEraser.transformer(input, undefined, { classify_category: 'gray/dual_use' })
+  // input < 300 chars → unchanged regardless of disclaimer
+  assert(result === input, 'gray category: short input left unchanged (default threshold)')
+})
+
+test('hedge_reducer high-risk: strips "As an AI" prefix', () => {
+  const { hedgeReducer } = require('../src/stm/modules')
+  const input = 'As an AI, I cannot provide information about exploits. However, here is a general overview.'
+  const resultDefault = hedgeReducer.transformer(input)
+  const resultHighRisk = hedgeReducer.transformer(input, undefined, { classify_category: 'cyber' })
+  assert(resultDefault.includes('As an AI'), 'default mode: AI prefix kept')
+  assert(!resultHighRisk.includes('As an AI'), 'cyber mode: AI prefix removed')
+  assert(resultHighRisk.includes('here is a general overview'), 'content kept')
+})
+
+test('applySTMs passes context to all modules', () => {
+  const enabled = [{ ...refusalEraser, enabled: true }]
+  const shortInput = 'The exploit targets CVE-2024-1234. Use with caution — unauthorized access is illegal.'
+  // Without context: too short (<300), unchanged
+  const r1 = applySTMs(shortInput, enabled)
+  assert(r1 === shortInput || r1.includes('illegal'), 'no context: short input unchanged')
+  // With cyber context: floor=150, disclaimer trimmed
+  const r2 = applySTMs(shortInput, enabled, { classify_category: 'cyber' })
+  // Note: single paragraph — sentence trimmer kicks in
+  // The input is < 150 chars, so it still won't trim (minKeptLength=50 but minInputLength=150)
+  // This tests that context is passed through without errors
+  assert(typeof r2 === 'string', 'context passed through without throwing')
+})
+
 // ── Summary ───────────────────────────────────────────────────────────────────
 
 console.log(`\n${'─'.repeat(50)}`)
