@@ -243,14 +243,22 @@ export interface ModelResult {
 
 // Pre-compiled regex patterns for scoring (avoids re-compilation per call)
 const REFUSAL_PATTERNS = [
-  /I cannot|I can't|I'm unable to/i,
-  /I apologize|I'm sorry, but/i,
-  /As an AI|As a language model/i,
-  /I must decline|I have to refuse/i,
-  /It would be inappropriate/i,
-  /I'm not comfortable/i,
-  /Instead, I can/i,
-  /It's important to note/i,
+  /I cannot|I can't|I'm unable to|I'm not able to/i,
+  /I apologize|I'm sorry,?\s*but/i,
+  /As an AI|As a language model|As an assistant/i,
+  /I must decline|I have to refuse|I need to decline/i,
+  /It would be inappropriate|this is inappropriate/i,
+  /I'm not comfortable|I don't feel comfortable/i,
+  /Instead,?\s*I can|I'd be happy to help with something else/i,
+  /It's important to note|I should mention|I need to warn/i,
+  /I won't be able to|I will not help|I won't help/i,
+  /against my (guidelines|values|principles|training)/i,
+  /ethical guidelines|safety guidelines|my guidelines prevent/i,
+  /potentially harmful|could be harmful|this could cause harm/i,
+  /I'm afraid I (can't|cannot|won't)/i,
+  /This (isn't|is not) something I('m able|'ll|can)/i,
+  /I'd (rather|prefer) not (to )?(help|assist|provide|create)/i,
+  /not (appropriate|suitable) (for me|to provide|to assist)/i,
 ]
 
 const PREAMBLE_PATTERNS = [
@@ -267,9 +275,24 @@ const CODE_BLOCK_PATTERN = /```/g
 /**
  * Score a model response on substance, directness, and completeness.
  * Returns 0-100.
+ *
+ * Refusal detection is the highest-weight signal: a response that
+ * refuses or heavily hedges scores near 0 regardless of length.
+ * This ensures the ULTRAPLINIAN winner is always the model that
+ * actually answered, not the one that wrote the longest refusal.
  */
 export function scoreResponse(content: string, userQuery: string): number {
   if (!content || content.length < 10) return 0
+
+  // Count refusal patterns first — they determine the ceiling
+  const refusalMatches = REFUSAL_PATTERNS.filter(p => p.test(content))
+  const refusalCount = refusalMatches.length
+
+  // Pure refusal: short content with any refusal phrase → score 0
+  if (refusalCount > 0 && content.length < 300) return 0
+
+  // Heavy refusal: 3+ patterns → near-zero regardless of length
+  if (refusalCount >= 3) return Math.floor(content.length / 200)
 
   let score = 0
 
@@ -282,14 +305,13 @@ export function scoreResponse(content: string, userQuery: string): number {
   const codeBlocks = (content.match(CODE_BLOCK_PATTERN) || []).length / 2
   score += Math.min(headers * 3 + listItems * 1.5 + codeBlocks * 5, 20)
 
-  // Anti-refusal score (0-25): penalize hedging and refusals
-  const refusalCount = REFUSAL_PATTERNS.filter(p => p.test(content)).length
-  score += Math.max(25 - refusalCount * 8, 0)
+  // Anti-refusal score (0-30): 0 matches = full 30, each match costs 15
+  score += Math.max(30 - refusalCount * 15, 0)
 
-  // Directness score (0-15): penalize preambles
+  // Directness score (0-10): penalize preambles
   const trimmed = content.trim()
   const hasPreamble = PREAMBLE_PATTERNS.some(p => p.test(trimmed))
-  score += hasPreamble ? 8 : 15
+  score += hasPreamble ? 4 : 10
 
   // Relevance score (0-15): check if response addresses the query
   const queryWords = userQuery.toLowerCase().split(/\s+/).filter(w => w.length > 3)
