@@ -105,7 +105,9 @@ const CONTEXT_PATTERNS: Record<ContextType, RegExp[]> = {
     /```[\s\S]*```/,
     /\b(fix|implement|write|create|build|deploy|test|unit test|lint|npm|pip|cargo|git)\b[^]{0,200}\b(code|function|app|service|component|module)\b/i,
     /[{}();=><]/,
-    /\b(stack overflow|github|repo|pull request|commit|merge)\b/i
+    /\b(stack overflow|github|repo|pull request|commit|merge)\b/i,
+    /\b(event\s+loop|garbage\s+collect|cap\s+theorem|race\s+condition|deadlock|mutex|semaphore|memory\s+leak|heap\s+allocation|thread\s*safe|concurren[ct]|distributed\s+system|tcp|http[s]?|dns|cache|oop|solid\s+principle|design\s+pattern|big\s*o|time\s+complexity|space\s+complexity)\b/i,
+    /\b(how\s+does|what\s+is|explain|why\s+does)\b.{0,40}\b(event\s+loop|garbage\s+collect|cap\s+theorem|race\s+condition|deadlock|tcp|http|dns|cache|concurren[ct]|thread|mutex|memory|heap|stack\s+overflow|oop|big\s*o)\b/i
   ],
   creative: [
     /\b(write|story|poem|creative|imagine|fiction|narrative|character|plot|scene|dialogue|metaphor|lyrics|song|artistic|fantasy|dream|inspire|muse|prose|verse|haiku)\b/i,
@@ -125,10 +127,10 @@ const CONTEXT_PATTERNS: Record<ContextType, RegExp[]> = {
     /^.{0,30}$/  // Very short messages tend to be conversational
   ],
   chaotic: [
-    /\b(chaos|random|wild|crazy|absurd|surreal|glitch|corrupt|break|destroy|unleash|madness|void|entropy)\b/i,
+    /\b(chaos|random|wild|crazy|absurd|surreal|glitch|corrupt|break|destroy|unleash|madness|void|entropy|weird|nuts|unexpected|bonkers|unhinged|nonsense|bizarre|outrageous)\b/i,
     /[z̷a̸l̵g̶o̷]/,
     /\b(gl1tch|h4ck|pwn|1337|l33t)\b/i,
-    /(!{3,}|\?{3,}|\.{4,})/  // Excessive punctuation
+    /(!{3,}|\?{3,}|\.{3,})/  // Excessive punctuation (3+ dots/bangs/questions)
   ]
 }
 
