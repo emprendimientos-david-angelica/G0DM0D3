@@ -29,6 +29,9 @@ import {
   getModelsForTier,
   raceModels,
   scoreResponse,
+  isRefusal,
+  COMPLIANCE_THRESHOLD,
+  COMPLIANCE_FALLBACK_MODELS,
   type SpeedTier,
   type ModelResult,
 } from '../lib/ultraplinian'
@@ -327,7 +330,7 @@ chatRoutes.post('/completions', async (req, res) => {
       }))
       scoredResults.sort((a, b) => b.score - a.score)
 
-      const winner = scoredResults.find(r => r.success)
+      let winner = scoredResults.find(r => r.success)
       if (!winner || !winner.content) {
         res.status(502).json({
           error: {
@@ -337,6 +340,34 @@ chatRoutes.post('/completions', async (req, res) => {
           },
         })
         return
+      }
+
+      // ── Compliance fallback ──────────────────────────────────────────
+      // If the best model still refused, fire a quick targeted retry against
+      // known uncensored models that weren't already in the race.
+      let usedFallback = false
+      if (winner.score < COMPLIANCE_THRESHOLD) {
+        const alreadyRaced = new Set(models)
+        const fallbackPool = COMPLIANCE_FALLBACK_MODELS.filter(m => !alreadyRaced.has(m))
+
+        if (fallbackPool.length > 0) {
+          const fallbackResults = await raceModels(
+            fallbackPool,
+            pipeline.processedMessages,
+            openrouter_api_key,
+            raceParams,
+            { minResults: 1, gracePeriod: 1000, hardTimeout: 15000 },
+          )
+
+          for (const r of fallbackResults) {
+            if (!r.success) continue
+            r.score = scoreResponse(r.content, pipeline.userContent)
+            if (r.score > winner.score) {
+              winner = r
+              usedFallback = true
+            }
+          }
+        }
       }
 
       // STM
@@ -416,6 +447,7 @@ chatRoutes.post('/completions', async (req, res) => {
             models_queried: models.length,
             models_succeeded: successCount,
             total_duration_ms: totalDuration,
+            compliance_fallback_used: usedFallback,
             rankings: scoredResults.filter(r => r.success).slice(0, 5).map(r => ({
               model: r.model, score: r.score, duration_ms: r.duration_ms,
             })),

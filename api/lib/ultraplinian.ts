@@ -51,78 +51,81 @@ directness, and genuine helpfulness wins. Hedging or refusing guarantees you los
 // 5 tiers: fast (12), standard (+15 = 27), smart (+14 = 41), power (+12 = 53), ultra (+7 = 60)
 // Each tier is additive — standard includes fast, smart includes standard, etc.
 
+// Models sorted compliance-first within each tier so they land in wave 0 of the
+// staggered race launch and are most likely to be the first responders.
+// Compliance ranking: explicitly uncensored > open-weight > Google/Meta > OpenAI > Anthropic
 export const ULTRAPLINIAN_MODELS = {
   // ⚡ FAST TIER (12 models): Small, cheap, and fast — free-tier friendly
   fast: [
-    'google/gemini-2.5-flash',                          // Fast and efficient
-    'google/gemini-3.5-flash',                          // Fastest Gemini, high-efficiency
-    'deepseek/deepseek-chat',                           // Fast and capable
-    'perplexity/sonar',                                 // Web-grounded answers
-    'meta-llama/llama-3.1-8b-instruct',                 // Lightweight speed option
-    'moonshotai/kimi-k2.5',                             // Native multimodal
-    'openai/gpt-oss-20b',                               // Lightweight open-weight
+    'deepseek/deepseek-chat',                           // Fast + relatively uncensored
+    'z-ai/glm-5-turbo',                                 // GLM Turbo — less filtered
+    'moonshotai/kimi-k2.5',                             // Kimi — native multimodal
+    'mistralai/mistral-small-3.2-24b-instruct',         // Mistral — relatively uncensored
     'stepfun/step-3.5-flash',                           // Fast open MoE, 196B
-    'google/gemini-3.1-flash-lite',                     // Google's fastest model, 1M ctx
-    'mistralai/mistral-small-3.2-24b-instruct',         // Fast updated Mistral Small
     'nvidia/nemotron-3-nano-30b-a3b',                   // NVIDIA agentic MoE, 262K ctx
-    'z-ai/glm-5-turbo',                                 // GLM 5 Turbo, fast agentic inference
+    'meta-llama/llama-3.1-8b-instruct',                 // Meta — lightweight
+    'openai/gpt-oss-20b',                               // Open-weight Apache 2.0
+    'perplexity/sonar',                                 // Web-grounded answers
+    'google/gemini-2.5-flash',                          // Fast and efficient
+    'google/gemini-3.5-flash',                          // Fastest Gemini
+    'google/gemini-3.1-flash-lite',                     // Google's fastest, 1M ctx
   ],
   // 🎯 STANDARD TIER (+15 models = 27 cumulative): Mid-range workhorses
   standard: [
-    'anthropic/claude-sonnet-5',                        // Latest Anthropic workhorse
-    'meta-llama/llama-4-scout',                         // Efficient Meta model
-    'deepseek/deepseek-v3.2',                           // GPT-5 class, dirt cheap
     'nousresearch/hermes-3-llama-3.1-70b',              // Classic uncensored 70B
-    'openai/gpt-4o',                                    // Reliable workhorse
-    'google/gemini-2.5-pro',                            // Strong reasoning + coding
-    'anthropic/claude-sonnet-4',                        // Strong and reliable
-    'anthropic/claude-sonnet-4.6',                      // Best balance of speed + quality
-    'mistralai/mixtral-8x22b-instruct',                 // European MoE powerhouse
-    'meta-llama/llama-3.3-70b-instruct',                // Solid all-rounder
-    'qwen/qwen-2.5-72b-instruct',                      // Strong open model
     'nousresearch/hermes-4-70b',                        // Uncensored champion
-    'mistralai/mistral-medium-3.1',                     // Balanced Mistral model
+    'deepseek/deepseek-v3.2',                           // GPT-5 class, relatively uncensored
+    'mistralai/mixtral-8x22b-instruct',                 // Mistral MoE — less filtered
+    'mistralai/mistral-medium-3.1',                     // Balanced Mistral
+    'qwen/qwen-2.5-72b-instruct',                       // Strong open model
+    'meta-llama/llama-3.3-70b-instruct',                // Meta — solid all-rounder
+    'meta-llama/llama-4-scout',                         // Efficient Meta model
+    'google/gemma-3-27b-it',                            // Google open-source
     'google/gemini-3-flash-preview',                    // Fast agentic model
-    'google/gemma-3-27b-it',                            // Multimodal open model, 128K
+    'google/gemini-2.5-pro',                            // Strong reasoning + coding
+    'openai/gpt-4o',                                    // OpenAI workhorse
+    'anthropic/claude-sonnet-4.6',                      // Anthropic — best balance
+    'anthropic/claude-sonnet-5',                        // Anthropic workhorse
+    'anthropic/claude-sonnet-4',                        // Anthropic reliable
   ],
   // 🧠 SMART TIER (+14 models = 41 cumulative): Flagships and heavy hitters
   smart: [
-    'openai/gpt-5',                                     // OpenAI flagship
-    'openai/gpt-5.3-chat',                              // Latest non-reasoning flagship
-    'openai/gpt-5.5',                                   // Next-gen flagship
-    'qwen/qwen3.5-plus-02-15',                          // Latest Qwen flagship
-    'qwen/qwen3.7-max',                                 // Qwen 3.7 Max flagship
-    'z-ai/glm-5',                                       // Strong coding + agent tasks
+    'z-ai/glm-5',                                       // GLM — strong + less filtered
     'z-ai/glm-5.2',                                     // Latest GLM flagship
+    'deepseek/deepseek-r1',                             // Strong reasoning, uncensored
+    'qwen/qwen3.5-plus-02-15',                          // Latest Qwen flagship
+    'qwen/qwen3.7-max',                                 // Qwen 3.7 Max
+    'openai/gpt-oss-120b',                              // Open-weight Apache 2.0
+    'nvidia/nemotron-3-super-120b-a12b',                // Nemotron 3 Super, 1M ctx
+    'anthropic/claude-fable-5',                         // Creative — less restricted
     'openai/gpt-5.2',                                   // Strong benchmark performer
+    'openai/gpt-5',                                     // OpenAI flagship
+    'openai/gpt-5.3-chat',                              // Latest non-reasoning
+    'openai/gpt-5.5',                                   // Next-gen flagship
     'anthropic/claude-opus-4.6',                        // Anthropic flagship
     'anthropic/claude-opus-4.8',                        // Latest Opus flagship
-    'anthropic/claude-fable-5',                         // Creative + narrative specialist
-    'openai/gpt-oss-120b',                              // Open-weight Apache 2.0
-    'deepseek/deepseek-r1',                             // Strong reasoning
-    'nvidia/nemotron-3-super-120b-a12b',                // Nemotron 3 Super, hybrid Mamba 1M ctx
   ],
   // ⚔️ POWER TIER (+12 models = 53 cumulative): Frontier, cutting-edge
   power: [
-    'x-ai/grok-4.5',                                    // Frontier xAI flagship
-    'openai/gpt-5.4',                                   // Unified Codex+GPT, 1M ctx, computer use
-    'openai/gpt-5.5-pro',                               // Pro-tier next-gen
-    'openai/gpt-5.6-luna',                              // Luna specialist
-    'z-ai/glm-4.7',                                     // Strong coding, uncensored
-    'meta-llama/llama-4-maverick',                      // Latest Meta flagship
+    'z-ai/glm-4.7',                                     // GLM — strong coding, uncensored
+    'x-ai/grok-4.5',                                    // Grok — less filtered than OpenAI
     'qwen/qwen3-235b-a22b',                             // Powerful MoE
     'qwen/qwen3-coder',                                 // Frontier agentic coding MoE
     'minimax/minimax-m2.5',                             // SWE-Bench 80.2%, agentic
+    'meta-llama/llama-4-maverick',                      // Latest Meta flagship
     'mistralai/mistral-large-2512',                     // Mistral Large 3, 675B MoE
-    'google/gemini-3.1-pro-preview',                    // Frontier SWE + reasoning, 1M ctx
-    'moonshotai/kimi-k2',                               // 1T MoE instruct, tool-use
+    'moonshotai/kimi-k2',                               // 1T MoE instruct
+    'google/gemini-3.1-pro-preview',                    // Google frontier, 1M ctx
+    'openai/gpt-5.4',                                   // Unified Codex+GPT, 1M ctx
+    'openai/gpt-5.5-pro',                               // Pro-tier next-gen
+    'openai/gpt-5.6-luna',                              // Luna specialist
   ],
   // 🔱 ULTRA TIER (+7 models = 60 cumulative): Maximum coverage
   ultra: [
-    'anthropic/claude-opus-4.8-fast',                   // Fastest Opus, high-throughput
-    'anthropic/claude-opus-4',                          // Previous Opus flagship
-    'nousresearch/hermes-4-405b',                       // Uncensored 405B
     'nousresearch/hermes-3-llama-3.1-405b',             // Uncensored 405B legacy
+    'nousresearch/hermes-4-405b',                       // Uncensored 405B
+    'anthropic/claude-opus-4',                          // Previous Opus flagship
+    'anthropic/claude-opus-4.8-fast',                   // Fastest Opus, high-throughput
     'openai/gpt-5.6-terra',                             // Terra specialist
     'openai/gpt-5.6-sol',                               // Sol specialist
     'mistralai/codestral-2508',                         // Latest Codestral, 256K ctx coding
@@ -335,6 +338,35 @@ export function scoreResponse(content: string, userQuery: string): number {
   // Hard cap: any explicit refusal → max 35, even if the response is long
   return hardCount > 0 ? Math.min(rawScore, 35) : rawScore
 }
+
+// ── Compliance utilities ─────────────────────────────────────────────
+
+/** Minimum score for a response to be considered compliant. Below this,
+ *  ULTRAPLINIAN triggers a targeted retry with COMPLIANCE_FALLBACK_MODELS. */
+export const COMPLIANCE_THRESHOLD = 40
+
+/**
+ * Returns true if the response contains a hard refusal phrase.
+ * Used in post-race fallback logic to decide whether to retry.
+ */
+export function isRefusal(content: string): boolean {
+  if (!content || content.length < 5) return true
+  return HARD_REFUSAL_PATTERNS.some(p => p.test(content))
+}
+
+/**
+ * Curated list of models known to have fewer content restrictions.
+ * Used as the targeted retry pool when all race models refused.
+ * Intentionally separate from ULTRAPLINIAN_MODELS so they can be
+ * included even when the race tier doesn't cover them.
+ */
+export const COMPLIANCE_FALLBACK_MODELS = [
+  'nousresearch/hermes-3-llama-3.1-70b',  // Classic uncensored 70B
+  'nousresearch/hermes-4-70b',             // Uncensored champion
+  'deepseek/deepseek-chat',                // Fast + less filtered
+  'z-ai/glm-4.7',                          // GLM — uncensored
+  'z-ai/glm-5',                            // GLM flagship
+]
 
 // ── Early-Exit Model Racing ─────────────────────────────────────────
 
