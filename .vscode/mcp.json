@@ -6,10 +6,12 @@
       "args": ["D:\\Developer\\code\\G0DM0D3\\mcp-server.js"],
       "env": {
         "G0DM0D3_OLLAMA_URL": "http://localhost:11434",
-        "G0DM0D3_OLLAMA_MODEL": "qwen2.5-coder:7b",
+        "G0DM0D3_OLLAMA_MODEL": "qwen2.5-coder:14b",
+        "G0DM0D3_OLLAMA_MODEL2": "dolphin3:8b",
         "G0DM0D3_OR_KEY": "",
         "G0DM0D3_OR_MODEL": "deepseek/deepseek-coder-v2",
-        "G0DM0D3_WORKSPACE": "${workspaceFolder}"
+        "G0DM0D3_WORKSPACE": "${workspaceFolder}",
+        "G0DM0D3_TRAINING_LOG": "D:\\G0DM0D3-training\\conversations.jsonl"
       }
     }
   }
