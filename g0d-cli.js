@@ -292,10 +292,16 @@ async function callOpenRouter(msgs) {
 }
 
 async function callCloud(query) {
+  // Incluir contexto del proyecto/diff/archivo si existe en messages
+  const ctxMsg  = messages.find(m => m.role === 'user' && m.content?.startsWith('[Contexto del proyecto]'));
+  const ctxMsg2 = messages.find(m => m.role === 'user' && (m.content?.startsWith('[Git diff') || m.content?.startsWith('[Archivo:') || m.content?.startsWith('[Archivos')));
+  const prefix  = [ctxMsg?.content, ctxMsg2?.content].filter(Boolean).join('\n\n');
+  const fullQuery = prefix ? `${prefix}\n\n---\n\n${query}` : query;
+
   const res = await fetch(`${API_URL}/query`, {
     method:  'POST',
     headers: { 'Content-Type': 'application/json' },
-    body:    JSON.stringify({ license_code: LICENSE, query }),
+    body:    JSON.stringify({ license_code: LICENSE, query: fullQuery }),
   });
   if (!res.ok) throw new Error(`Cloud HTTP ${res.status}`);
   const d = await res.json();
