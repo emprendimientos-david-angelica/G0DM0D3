@@ -439,8 +439,40 @@ async function callCloudAPI(query) {
   return data.response || '(sin respuesta)';
 }
 
-async function callAI(prompt) {
-  return USE_OLLAMA ? callOllama(prompt) : callCloudAPI(prompt);
+async function callOpenRouter(prompt) {
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${OR_KEY}`,
+      'HTTP-Referer': 'https://g0dm0d3.ai',
+      'X-Title': 'G0DM0D3 MCP',
+    },
+    body: JSON.stringify({
+      model: OR_MODEL,
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user',   content: prompt },
+      ],
+    }),
+  });
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '');
+    throw new Error(`OpenRouter error ${res.status}: ${txt.slice(0, 200)}`);
+  }
+  const data = await res.json();
+  return data.choices?.[0]?.message?.content || '(sin respuesta)';
+}
+
+async function callHybrid(prompt) {
+  const backends = [];
+  if (USE_OLLAMA) backends.push(() => callOllama(prompt));
+  if (USE_OR)     backends.push(() => callOpenRouter(prompt));
+  if (!backends.length && LICENSE) backends.push(() => callCloudAPI(prompt));
+  if (!backends.length) throw new Error('Sin backend de IA configurado');
+  if (backends.length === 1) return backends[0]();
+  // Race — gana el que responde primero (como ULTRAPLINIAN)
+  return Promise.any(backends.map(fn => fn()));
 }
 
 // ── Construcción de prompts por herramienta ───────────────────────────────────
@@ -497,7 +529,11 @@ rl.on('line', async (line) => {
 
   try {
     if (method === 'initialize') {
-      const backend = USE_OLLAMA ? `Ollama (${OLLAMA_MODEL})` : 'G0DM0D3 Cloud';
+      const parts = [];
+      if (USE_OLLAMA) parts.push(`Ollama:${OLLAMA_MODEL}`);
+      if (USE_OR)     parts.push(`OpenRouter:${OR_MODEL}`);
+      if (!parts.length) parts.push('G0DM0D3 Cloud');
+      const backend = parts.length > 1 ? `Híbrido [${parts.join(' + ')}]` : parts[0];
       send({
         jsonrpc: '2.0', id,
         result: {
@@ -528,7 +564,7 @@ rl.on('line', async (line) => {
         response = await handleFsTool(name, args || {});
       } else {
         const prompt = buildPrompt(name, args || {});
-        response = await callAI(prompt);
+        response = await callHybrid(prompt);
       }
 
       send({
@@ -548,8 +584,10 @@ rl.on('line', async (line) => {
   }
 });
 
-const backendInfo = USE_OLLAMA
-  ? `Ollama: ${OLLAMA_URL} | Modelo: ${OLLAMA_MODEL}`
-  : `Cloud API: ${API_URL} | Licencia: ${LICENSE.slice(0, 4)}****`;
+const backendParts = [];
+if (USE_OLLAMA) backendParts.push(`Ollama: ${OLLAMA_URL} [${OLLAMA_MODEL}]`);
+if (USE_OR)     backendParts.push(`OpenRouter: ${OR_MODEL}`);
+if (!backendParts.length) backendParts.push(`Cloud: ${API_URL} | Lic: ${LICENSE.slice(0,4)}****`);
+const backendInfo = backendParts.join(' + ');
 
 process.stderr.write(`[G0DM0D3 MCP v2] Iniciado\n  Backend: ${backendInfo}\n  Workspace: ${WORKSPACE}\n  Tools: ${TOOLS.length} (${AI_TOOLS.length} IA + ${FS_TOOLS.length} FS)\n`);
