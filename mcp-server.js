@@ -498,7 +498,19 @@ const BROWSER_TOOLS = [
 
 const BROWSER_TOOL_NAMES = new Set(BROWSER_TOOLS.map(t => t.name));
 
-const TOOLS = [...AI_TOOLS, ...FS_TOOLS, ...PENTEST_TOOLS, ...ADVANCED_TOOLS, ...BROWSER_TOOLS];
+// ── CTI + EvilGinx tools ───────────────────────────────────────────────────────
+const CTI_TOOLS = [
+  { name: 'cve_stats',      description: 'Estadísticas de la plataforma CTI: total CVEs, críticos, CISA KEV', inputSchema: { type: 'object', properties: {} } },
+  { name: 'cve_search',     description: 'Busca CVEs por query, severidad o filtros', inputSchema: { type: 'object', properties: { query: { type: 'string' }, severidad: { type: 'string', description: 'CRITICAL|HIGH|MEDIUM|LOW' }, solo_kev: { type: 'boolean' }, solo_explotados: { type: 'boolean' }, limite: { type: 'number' } } } },
+  { name: 'cve_detail',     description: 'Detalle completo de un CVE: CVSS, EPSS, remediación, MITRE', inputSchema: { type: 'object', properties: { cve_id: { type: 'string' } }, required: ['cve_id'] } },
+  { name: 'cve_playbook',   description: 'Playbook de explotación para un CVE: pasos, queries SIEM, MITRE', inputSchema: { type: 'object', properties: { cve_id: { type: 'string' } }, required: ['cve_id'] } },
+  { name: 'cve_critical',   description: 'Lista CVEs críticos actualmente explotados (CISA KEV)', inputSchema: { type: 'object', properties: { limite: { type: 'number' } } } },
+  { name: 'evilginx_phishlets', description: 'Lista phishlets disponibles en EvilGinx3', inputSchema: { type: 'object', properties: {} } },
+  { name: 'evilginx_gen_phishlet', description: 'Genera un phishlet YAML para EvilGinx3 con IA', inputSchema: { type: 'object', properties: { target_domain: { type: 'string' } }, required: ['target_domain'] } },
+];
+const CTI_TOOL_NAMES = new Set(CTI_TOOLS.map(t => t.name));
+
+const TOOLS = [...AI_TOOLS, ...FS_TOOLS, ...PENTEST_TOOLS, ...ADVANCED_TOOLS, ...CTI_TOOLS, ...BROWSER_TOOLS];
 const FS_TOOL_NAMES = new Set(FS_TOOLS.map(t => t.name));
 
 // ── Helpers de sistema de archivos ───────────────────────────────────────────
@@ -1081,6 +1093,99 @@ print(json.dumps(result, default=str))
   }
 }
 
+// ── CTI Platform + EvilGinx3 handlers ────────────────────────────────────────
+
+const CTI_BASE = process.env.CTI_API_URL || 'http://localhost:8000/api/v1';
+const CTI_USER = process.env.CTI_USERNAME || 'admin';
+const CTI_PASS = process.env.CTI_PASSWORD || 'Admin123!';
+let _ctiTok = null;
+
+async function ctiAuth() {
+  if (_ctiTok) return _ctiTok;
+  const r = await fetch(`${CTI_BASE}/auth/token`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: `username=${CTI_USER}&password=${encodeURIComponent(CTI_PASS)}`,
+    signal: AbortSignal.timeout(8000),
+  });
+  const d = await r.json();
+  _ctiTok = d.access_token;
+  return _ctiTok;
+}
+async function ctiGet(p, params = {}) {
+  const tok = await ctiAuth();
+  const qs  = new URLSearchParams(params).toString();
+  const url = `${CTI_BASE}${p}${qs ? '?' + qs : ''}`;
+  const r   = await fetch(url, { headers: { Authorization: `Bearer ${tok}` }, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`CTI ${r.status}: ${await r.text()}`);
+  return r.json();
+}
+async function ctiPost(p, body = {}) {
+  const tok = await ctiAuth();
+  const r   = await fetch(`${CTI_BASE}${p}`, {
+    method: 'POST', headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(30000),
+  });
+  if (!r.ok) throw new Error(`CTI ${r.status}: ${await r.text()}`);
+  return r.json();
+}
+
+const EVILGINX_DIR = process.env.EVILGINX_DIR || 'D:\\Developer\\evilginx3';
+
+async function handleCtiTool(name, args) {
+  switch (name) {
+    case 'cve_stats': {
+      const d = await ctiGet('/cves/stats');
+      return `📊 CTI Platform Stats\nTotal CVEs: ${(d.total_cves||0).toLocaleString()}\nNuevos 24h: ${d.new_24h||0}\nCríticos (CVSS≥9): ${d.critical||0}\nCISA KEV: ${d.in_cisa_kev||0}\nActivamente explotados: ${d.actively_exploited||0}`;
+    }
+    case 'cve_search': {
+      const { query='', severidad='', solo_kev=false, solo_explotados=false, limite=10 } = args;
+      const params = { per_page: Math.min(limite,20), sort_by: 'risk_score', ...(query?{q:query}:{}), ...(severidad?{severity:severidad.toUpperCase()}:{}), ...(solo_kev?{kev_only:'true'}:{}), ...(solo_explotados?{has_exploit:'true'}:{}) };
+      const d = await ctiGet('/cves', params);
+      const items = d.items || [];
+      if (!items.length) return `No se encontraron CVEs para: ${query||severidad||'filtros dados'}`;
+      return `${items.length} CVEs (total: ${d.total?.toLocaleString()}):\n` +
+        items.map(c => `• ${c.cve_id} CVSS:${c.cvss_v3_score||'?'} ${c.cvss_v3_severity||'?'}${c.in_cisa_kev?' [KEV]':''}${c.has_public_exploit?' ⚡':''}\n  ${(c.description||'').slice(0,120)}...`).join('\n');
+    }
+    case 'cve_detail': {
+      const c = await ctiGet(`/cves/${args.cve_id.toUpperCase()}`);
+      let out = `# ${c.cve_id}\nCVSS: ${c.cvss_v3_score||'N/A'} (${c.cvss_v3_severity||'?'})\nEPSS: ${c.epss_score?(c.epss_score*100).toFixed(2)+'%':'N/A'}\nKEV: ${c.in_cisa_kev?'✅ SÍ':'❌'} | Exploit: ${c.has_public_exploit?'⚡ disponible':'❌'}\n\n${c.description||''}`;
+      if (c.simple_explanation_es) out += `\n\nExplicación: ${c.simple_explanation_es.slice(0,500)}`;
+      if (c.remediation_summary)   out += `\n\nRemediación: ${c.remediation_summary.slice(0,400)}`;
+      if (c.mitre_techniques?.length) out += `\nMITRE: ${c.mitre_techniques.join(', ')}`;
+      return out;
+    }
+    case 'cve_playbook': {
+      let pb;
+      try { pb = await ctiGet(`/exploits/${args.cve_id.toUpperCase()}`); }
+      catch(e) {
+        if (e.message.includes('404')) { await ctiPost(`/exploits/generate/${args.cve_id.toUpperCase()}`); return `Playbook no existía. Generando con IA (~90s). Vuelve a llamar en 2 minutos.`; }
+        throw e;
+      }
+      let out = `# Playbook: ${pb.cve_id}\nPrioridad: ${pb.remediation_priority||'?'} | Dificultad: ${pb.estimated_exploit_difficulty||'?'} | Risk: ${pb.risk_score}/10\n\n${pb.executive_summary||''}\n\nEscenario: ${pb.attack_scenario||''}`;
+      const steps = pb.exploitation_steps || [];
+      if (steps.length) out += '\n\nPasos:\n' + steps.map(s => `${s.step}. ${s.phase}: ${s.action}${s.command_example?'\n   '+s.command_example:''}`).join('\n');
+      return out;
+    }
+    case 'cve_critical': {
+      const d = await ctiGet('/cves', { per_page: Math.min(args.limite||10,20), sort_by: 'risk_score', severity: 'CRITICAL', kev_only: 'true' });
+      const items = d.items || [];
+      return `🔥 Top ${items.length} CVEs Críticos (CISA KEV):\n` +
+        items.map((c,i) => `${i+1}. ${c.cve_id} CVSS:${c.cvss_v3_score} Risk:${c.risk_score}/10\n   ${(c.description||'').slice(0,100)}...`).join('\n');
+    }
+    case 'evilginx_phishlets': {
+      const pdir = require('path').join(EVILGINX_DIR, 'phishlets');
+      try { const list = require('fs').readdirSync(pdir).filter(f=>f.endsWith('.yaml')).map(f=>f.replace('.yaml','')); return list.length ? `Phishlets (${list.length}):\n${list.join('\n')}` : `Sin phishlets en ${pdir}`; }
+      catch { return `Directorio no encontrado: ${pdir}`; }
+    }
+    case 'evilginx_gen_phishlet': {
+      const { target_domain } = args;
+      const prompt = `Genera un phishlet YAML completo para EvilGinx3 v3 para clonar el login de ${target_domain}. Incluye: min_ver, proxy_hosts, sub_filters, auth_tokens, credentials (username/password), login.domain y login.path. Genera YAML válido listo para guardar como ${target_domain}.yaml.`;
+      return await callHybrid(prompt, 'evilginx_gen_phishlet');
+    }
+    default: throw new Error(`CTI tool desconocido: ${name}`);
+  }
+}
+
 // ── Browser control (Playwright) ─────────────────────────────────────────────
 
 let _browser = null;
@@ -1354,6 +1459,8 @@ rl.on('line', async (line) => {
         response = await handleAdvancedTool(name, args || {});
       } else if (PENTEST_TOOL_NAMES.has(name)) {
         response = await handlePentestTool(name, args || {});
+      } else if (CTI_TOOL_NAMES.has(name)) {
+        response = await handleCtiTool(name, args || {});
       } else if (BROWSER_TOOL_NAMES.has(name)) {
         response = await handleBrowserTool(name, args || {});
       } else {
