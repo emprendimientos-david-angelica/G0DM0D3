@@ -168,40 +168,52 @@ async function callCloud(query) {
   return { text: d.response || '', model: 'g0dm0d3-cloud' };
 }
 
-// ── Orquestador híbrido ───────────────────────────────────────────────────────
+// ── Orquestador híbrido — todos los backends compiten siempre ────────────────
 
 async function askAI(userInput) {
   // Prefijos rápidos
   let prompt = userInput;
-  if (userInput.startsWith('fix:'))    prompt = `Corrige este código y explica qué estaba mal:\n${userInput.slice(4)}`;
-  else if (userInput.startsWith('gen:'))    prompt = `Genera código para: ${userInput.slice(4)}`;
-  else if (userInput.startsWith('rev:'))    prompt = `Revisa este código en detalle:\n${userInput.slice(4)}`;
+  if      (userInput.startsWith('fix:')) prompt = `Corrige este código y explica qué estaba mal:\n${userInput.slice(4)}`;
+  else if (userInput.startsWith('gen:')) prompt = `Genera código para: ${userInput.slice(4)}`;
+  else if (userInput.startsWith('rev:')) prompt = `Revisa este código en detalle:\n${userInput.slice(4)}`;
 
   messages.push({ role: 'user', content: prompt });
 
+  // Construir todos los backends disponibles
+  const raceBackends = [];
+  if (USE_OLLAMA)  raceBackends.push(() => callOllama(messages));
+  if (USE_OLLAMA2) raceBackends.push(() => callOllama(messages, OLLAMA_MODEL2));
+  if (USE_OR)      raceBackends.push(() => callOpenRouter(messages));
+  if (LICENSE)     raceBackends.push(() => callCloud(prompt));
+
+  if (raceBackends.length === 0) {
+    pl(`${C.red}Sin backend configurado. Arranca Ollama o define G0DM0D3_LICENSE.${C.reset}`);
+    messages.pop();
+    return;
+  }
+
   let result;
   try {
-    if (USE_OLLAMA && streaming) {
-      // Streaming con Ollama (más interactivo)
+    if (raceBackends.length === 1 && USE_OLLAMA && streaming) {
+      // Un solo backend Ollama → stream token a token
       result = await streamOllama(messages);
-    } else if (USE_OLLAMA || USE_OR) {
-      // Race entre backends disponibles
-      const backends = [];
-      if (USE_OLLAMA)  backends.push(callOllama(messages));
-      if (USE_OLLAMA2) backends.push(callOllama(messages, OLLAMA_MODEL2));
-      if (USE_OR)      backends.push(callOpenRouter(messages));
-      result = await Promise.any(backends);
-      pl(`\n${C.bold}${C.green}G0DM0D3${C.reset} ${C.gray}[${result.model}]${C.reset}  ${result.text}`);
-    } else if (LICENSE) {
-      result = await callCloud(prompt);
-      pl(`\n${C.bold}${C.green}G0DM0D3${C.reset} ${C.gray}[cloud]${C.reset}  ${result.text}`);
     } else {
-      pl(`${C.red}Sin backend configurado. Arranca Ollama o define G0DM0D3_LICENSE.${C.reset}`);
-      messages.pop();
-      return;
+      // Race pura: todos compiten, gana el primero que responda con contenido
+      // Filtramos respuestas vacías o rechazos cortos (< 20 chars)
+      p(`\n${C.gray}[race: ${raceBackends.length} backends]${C.reset} `);
+      const REFUSALS = ['lo siento', 'no puedo', 'no me es posible', 'cannot help', "i can't", "i'm sorry", 'no está permitido', 'unable to assist'];
+      result = await Promise.any(
+        raceBackends.map(fn => fn().then(r => {
+          const t = (r.text || '').trim().toLowerCase();
+          if (t.length < 150) throw new Error('respuesta corta');
+          if (REFUSALS.some(w => t.startsWith(w))) throw new Error('rechazo detectado');
+          return r;
+        }))
+      );
+      pl(`\n${C.bold}${C.green}G0DM0D3${C.reset} ${C.gray}[${result.model}]${C.reset}  ${result.text}`);
     }
   } catch (err) {
-    pl(`\n${C.red}Error: ${err.message}${C.reset}`);
+    pl(`\n${C.red}Error en todos los backends: ${err.message}${C.reset}`);
     messages.pop();
     return;
   }
