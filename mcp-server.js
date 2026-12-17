@@ -35,23 +35,28 @@ const execAsync = promisify(exec);
 
 // ── Configuración ─────────────────────────────────────────────────────────────
 
-const OLLAMA_URL   = (process.env.G0DM0D3_OLLAMA_URL || '').replace(/\/$/, '');
-const OLLAMA_MODEL = process.env.G0DM0D3_OLLAMA_MODEL || 'qwen2.5-coder:7b';
-const API_URL      = (process.env.G0DM0D3_API_URL || 'https://web-production-8dc51b87.up.railway.app').replace(/\/$/, '');
-const LICENSE      = process.env.G0DM0D3_LICENSE || process.argv[2];
-const WORKSPACE    = pathLib.resolve(process.env.G0DM0D3_WORKSPACE || process.cwd());
-const CMD_TIMEOUT    = parseInt(process.env.G0DM0D3_TIMEOUT || '30000', 10);
-const TRAINING_LOG   = process.env.G0DM0D3_TRAINING_LOG || 'D:\\G0DM0D3-training\\conversations.jsonl';
+const OLLAMA_URL    = (process.env.G0DM0D3_OLLAMA_URL    || '').replace(/\/$/, '');
+const OLLAMA_MODEL  = process.env.G0DM0D3_OLLAMA_MODEL  || 'qwen2.5-coder:14b';
+const OLLAMA_MODEL2 = process.env.G0DM0D3_OLLAMA_MODEL2 || '';
+const OR_KEY        = process.env.G0DM0D3_OR_KEY        || '';
+const OR_MODEL      = process.env.G0DM0D3_OR_MODEL      || 'deepseek/deepseek-coder-v2';
+const API_URL       = (process.env.G0DM0D3_API_URL || 'https://web-production-8dc51b87.up.railway.app').replace(/\/$/, '');
+const LICENSE       = process.env.G0DM0D3_LICENSE || process.argv[2];
+const WORKSPACE     = pathLib.resolve(process.env.G0DM0D3_WORKSPACE || process.cwd());
+const CMD_TIMEOUT   = parseInt(process.env.G0DM0D3_TIMEOUT  || '30000', 10);
+const TRAINING_LOG  = process.env.G0DM0D3_TRAINING_LOG || 'D:\\G0DM0D3-training\\conversations.jsonl';
 
-const USE_OLLAMA = Boolean(OLLAMA_URL);
+const USE_OLLAMA  = Boolean(OLLAMA_URL);
+const USE_OLLAMA2 = Boolean(OLLAMA_URL && OLLAMA_MODEL2);
+const USE_OR      = Boolean(OR_KEY);
 
-if (!USE_OLLAMA && !LICENSE) {
+if (!USE_OLLAMA && !USE_OR && !LICENSE) {
   process.stderr.write(
     '[G0DM0D3 MCP] Error: falta configuración.\n' +
-    'Opción A (local, sin restricciones):\n' +
-    '  G0DM0D3_OLLAMA_URL=http://localhost:11434 node mcp-server.js\n' +
-    'Opción B (cloud):\n' +
-    '  G0DM0D3_LICENSE=TU_CODIGO node mcp-server.js\n'
+    'Híbrido (recomendado):\n' +
+    '  G0DM0D3_OLLAMA_URL=http://localhost:11434 G0DM0D3_OR_KEY=sk-or-... node mcp-server.js\n' +
+    'Solo Ollama:\n' +
+    '  G0DM0D3_OLLAMA_URL=http://localhost:11434 node mcp-server.js\n'
   );
   process.exit(1);
 }
