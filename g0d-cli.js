@@ -107,7 +107,7 @@ async function streamOllama(msgs, model = activeModel) {
   let full = '';
   let buf  = '';
   for await (const chunk of res.body) {
-    buf += chunk.toString();
+    buf += Buffer.from(chunk).toString('utf8');
     const lines = buf.split('\n');
     buf = lines.pop();
     for (const line of lines) {
