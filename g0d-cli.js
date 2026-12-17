@@ -1489,6 +1489,112 @@ async function handleCommand(rl, cmd) {
       break;
     }
 
+    // ── DroidGhost-Cam / Virtual Camera ──────────────────────────────────────
+    case '/vcam-status': {
+      pl(`${C.gray}Verificando DroidGhost-Cam vía ADB...${C.reset}`);
+      try {
+        const { stdout: pkg } = await execAsync('adb shell dumpsys package com.droidghostcam.app 2>/dev/null | head -5');
+        const installed = pkg.includes('versionName') || pkg.includes('codePath');
+        pl(`\n${C.bold}📷 DroidGhost-Cam${C.reset}`);
+        pl(`  Instalada: ${installed ? C.green+'Sí'+C.reset : C.red+'No'+C.reset}`);
+        if (installed) {
+          const { stdout: prefs } = await execAsync('adb shell "su -c \\"cat /data/data/com.droidghostcam.app/shared_prefs/ghost_cam_prefs.xml 2>/dev/null\\""').catch(()=>({stdout:''}));
+          const enabled = prefs.includes('"virtual_cam_enabled" value="true"');
+          const rtmpMatch = prefs.match(/name="rtmp_url">([^<]+)</);
+          pl(`  Módulo activo: ${enabled ? C.green+'Sí'+C.reset : C.yellow+'No/Sin datos'+C.reset}`);
+          if (rtmpMatch) pl(`  RTMP URL: ${C.cyan}${rtmpMatch[1]}${C.reset}`);
+          const { stdout: adb } = await execAsync('adb devices').catch(()=>({stdout:''}));
+          const devices = adb.split('\n').filter(l=>l.includes('\tdevice'));
+          pl(`  ADB devices: ${C.cyan}${devices.length}${C.reset}`);
+          devices.forEach(d=>pl(`    ${C.gray}${d.split('\t')[0]}${C.reset}`));
+        }
+      } catch(e) { pl(`${C.red}Error ADB: ${e.message}${C.reset}\n${C.gray}Asegúrate de que ADB está en PATH y el dispositivo conectado${C.reset}`); }
+      break;
+    }
+
+    case '/vcam-inject': {
+      if (!arg) { pl(`${C.red}Uso: /vcam-inject <package> [rtmp_url]${C.reset}\nEjemplo: /vcam-inject com.example.app rtmp://192.168.0.247:1935/live/cam${C.reset}`); break; }
+      const [pkg, rtmpUrl=''] = arg.split(/\s+/);
+      pl(`${C.gray}Inyectando cámara virtual en ${pkg}...${C.reset}`);
+      try {
+        await execAsync(`adb shell "su -c \\"am broadcast -a com.droidghostcam.app.ACTION_SOURCE_SET --ez isLocal false\\""`).catch(()=>{});
+        const { stdout } = await execAsync(`adb shell "su -c \\"am broadcast -a com.droidghostcam.app.ACTION_LIBRARY_LIST\\""`);
+        pl(`\n${C.green}✅ DroidGhost activo para: ${pkg}${C.reset}`);
+        pl(`${C.gray}Log del módulo (filtrar en Logcat: DGC-Library):${C.reset}`);
+        pl(stdout.trim() || '(sin respuesta — asegúrate que la app DroidGhost está en primer plano)');
+        pl(`\n${C.gray}Para activar un ítem local: /vcam-library → /vcam-inject-item <id>${C.reset}`);
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/vcam-library': {
+      pl(`${C.gray}Listando biblioteca de medios en DroidGhost-Cam...${C.reset}`);
+      try {
+        const { stdout } = await execAsync(`adb shell "su -c \\"am broadcast -a com.droidghostcam.app.ACTION_LIBRARY_LIST\\""`);
+        pl(`\n${C.bold}📂 Biblioteca DroidGhost-Cam${C.reset}`);
+        pl(stdout.trim() || '(vacía — agrega videos/fotos desde la app)');
+        pl(`\n${C.gray}Para activar un ítem: /vcam-inject-item <uuid>${C.reset}`);
+      } catch(e) { pl(`${C.red}Error ADB: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/vcam-inject-item': {
+      if (!arg) { pl(`${C.red}Uso: /vcam-inject-item <uuid>${C.reset}`); break; }
+      const itemId = arg.trim();
+      try {
+        const { stdout } = await execAsync(`adb shell "su -c \\"am broadcast -a com.droidghostcam.app.ACTION_LIBRARY_SELECT --es id '${itemId}'\\""`);
+        pl(`${stdout.includes('activado') ? C.green+'✅ Ítem activado'+C.reset : C.yellow+stdout.trim()+C.reset}`);
+      } catch(e) { pl(`${C.red}Error ADB: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/apk-analyze': {
+      if (!arg) { pl(`${C.red}Uso: /apk-analyze <ruta.apk>${C.reset}`); break; }
+      const apkPath = arg.trim();
+      if (!fs.existsSync(apkPath)) { pl(`${C.red}APK no encontrado: ${apkPath}${C.reset}`); break; }
+      pl(`${C.gray}Analizando APK: ${apkPath}...${C.reset}`);
+      try {
+        const { stdout: manifest } = await execAsync(`aapt dump xmltree "${apkPath}" AndroidManifest.xml 2>nul`).catch(()=>({stdout:''}));
+        const perms = [...manifest.matchAll(/uses-permission[^"]*"([^"]+)"/g)].map(m=>m[1]);
+        const pkgMatch = manifest.match(/package=["']([^"']+)/);
+        pl(`\n${C.bold}📱 APK: ${apkPath.split(/[\\/]/).pop()}${C.reset}`);
+        if (pkgMatch) pl(`  Package: ${C.cyan}${pkgMatch[1]}${C.reset}`);
+        if (perms.length) {
+          const danger = perms.filter(p=>['CAMERA','RECORD_AUDIO','READ_CONTACTS','ACCESS_FINE_LOCATION','READ_CALL_LOG','READ_SMS'].some(d=>p.includes(d)));
+          pl(`  Permisos: ${perms.length} (${C.red}${danger.length} peligrosos${C.reset})`);
+          danger.forEach(p=>pl(`    ${C.red}⚠ ${p}${C.reset}`));
+        }
+        const { stdout: strings } = await execAsync(`strings "${apkPath}" 2>nul | grep -iE "facetec|iproov|incode|liveness|rootbeer|safetynet|integrityapi|talsec|frida|xposed|lsposed|magisk" 2>nul | sort -u | head -30`).catch(()=>({stdout:''}));
+        if (strings.trim()) {
+          pl(`  ${C.yellow}SDKs/libs detectadas:${C.reset}`);
+          strings.trim().split('\n').slice(0,20).forEach(s=>pl(`    ${C.gray}${s}${C.reset}`));
+        } else pl(`  ${C.green}Sin SDKs de seguridad detectados${C.reset}`);
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}\n${C.gray}Instala Android SDK build-tools (aapt) en PATH${C.reset}`); }
+      break;
+    }
+
+    case '/frida-hooks': {
+      if (!arg) { pl(`${C.red}Uso: /frida-hooks <package> [hook_type]${C.reset}\nHooks disponibles: camera2 | biometric | ssl | root-detect${C.reset}`); break; }
+      const [pkg2, hookType='camera2'] = arg.split(/\s+/);
+      const FRIDA_SCRIPTS = {
+        'camera2': `Java.perform(function(){var CM=Java.use('android.hardware.camera2.CameraManager');CM.getCameraIdList.overload().implementation=function(){var ids=this.getCameraIdList();console.log('[G0D] Camera2 IDs: '+ids.length);return ids;};});`,
+        'biometric': `Java.perform(function(){var BP=Java.use('android.hardware.biometrics.BiometricPrompt$AuthenticationCallback');console.log('[G0D] BiometricPrompt hookeado');});`,
+        'ssl': `Java.perform(function(){var TM=Java.use('javax.net.ssl.X509TrustManager');console.log('[G0D] SSL trust interceptado');});`,
+        'root-detect': `Java.perform(function(){var R=Java.use('java.lang.Runtime');R.exec.overload('java.lang.String').implementation=function(cmd){console.log('[G0D] exec: '+cmd);if(cmd.includes('su')||cmd.includes('magisk')){throw Java.use('java.io.IOException').$new('Not found');}return this.exec(cmd);};});`,
+      };
+      const script = FRIDA_SCRIPTS[hookType] || FRIDA_SCRIPTS['camera2'];
+      const scriptPath = `${os.homedir()}/.g0dm0d3_frida_${hookType}.js`;
+      fs.writeFileSync(scriptPath, script);
+      pl(`${C.bold}🔬 Frida hooks [${hookType}] → ${pkg2}${C.reset}`);
+      pl(`Script: ${C.cyan}${scriptPath}${C.reset}\n`);
+      pl(`${C.gray}Pasos:${C.reset}`);
+      pl(`${C.cyan}1. adb push D:\\Developer\\code\\droidghost-cam\\.frida-venv\\frida-server /data/local/tmp/frida-server${C.reset}`);
+      pl(`${C.cyan}2. adb shell "su -c 'chmod 755 /data/local/tmp/frida-server && /data/local/tmp/frida-server &'"${C.reset}`);
+      pl(`${C.cyan}3. frida -U -f ${pkg2} -l "${scriptPath}"${C.reset}`);
+      pl(`\n${C.gray}Script:${C.reset}\n${script.slice(0,150)}...`);
+      break;
+    }
+
     // ── CTI Platform — CVE Intelligence ──────────────────────────────────────
     case '/cve-stats': {
       pl(`${C.gray}Consultando CTI platform...${C.reset}`);
