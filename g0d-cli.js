@@ -35,8 +35,23 @@ const e   = k => process.env[k] || cfg[k] || '';
 const OLLAMA_URL    = (e('G0DM0D3_OLLAMA_URL')   || 'http://localhost:11434').replace(/\/$/, '');
 const OLLAMA_MODEL  =  e('G0DM0D3_OLLAMA_MODEL')  || 'qwen2.5-coder:14b';
 const OLLAMA_MODEL2 =  e('G0DM0D3_OLLAMA_MODEL2') || '';
+const OLLAMA_MODEL3 =  e('G0DM0D3_OLLAMA_MODEL3') || '';  // pentest-específico: xoffense/gemma4
 const OR_KEY        =  e('G0DM0D3_OR_KEY')        || '';
 const OR_MODEL      =  e('G0DM0D3_OR_MODEL')      || 'deepseek/deepseek-coder-v2';
+
+// Aliases de modelos para hacking/pentest (nombre corto → nombre completo en Ollama)
+const PENTEST_MODEL_ALIASES = {
+  'xoffense':    'hf.co/bartowski/xOffense-Qwen3-32B-GGUF:Q4_K_M',
+  'xoffense:32b':'hf.co/bartowski/xOffense-Qwen3-32B-GGUF:Q4_K_M',
+  'gemma4':      'gemma3:27b',
+  'gemma4:27b':  'gemma3:27b',
+  'gemma4:12b':  'gemma3:12b',
+  'dolphin':     'dolphin3:8b',
+  'dolphin3':    'dolphin3:8b',
+  'qwen':        'qwen2.5-coder:14b',
+  'deepseek':    'deepseek-coder-v2:16b',
+  'pentest':     e('G0DM0D3_OLLAMA_MODEL3') || 'gemma3:27b',  // alias para /hack-model
+};
 const API_URL       = (e('G0DM0D3_API_URL')       || 'https://web-production-8dc51b87.up.railway.app').replace(/\/$/, '');
 const LICENSE       =  e('G0DM0D3_LICENSE')       || '';
 const TRAINING_LOG  =  e('G0DM0D3_TRAINING_LOG')  || path.join('D:\\', 'G0DM0D3-training', 'conversations.jsonl');
@@ -50,6 +65,7 @@ const MAX_HISTORY   =  500;
 
 const USE_OLLAMA  = Boolean(OLLAMA_URL);
 const USE_OLLAMA2 = Boolean(OLLAMA_URL && OLLAMA_MODEL2);
+const USE_OLLAMA3 = Boolean(OLLAMA_URL && OLLAMA_MODEL3);
 const USE_OR      = Boolean(OR_KEY);
 
 // ── ANSI colors ───────────────────────────────────────────────────────────────
@@ -289,8 +305,9 @@ function banner() {
   pl(`  ${C.gray}CLI v${cliVersion} — Sin restricciones · Hybrid AI · Git · Training logger${C.reset}\n`);
 
   const backends = [
-    USE_OLLAMA  ? `${C.green}✔${C.reset} Ollama (${activeModel})`      : `${C.red}✘${C.reset} Ollama`,
-    USE_OLLAMA2 ? `${C.green}✔${C.reset} Ollama2 (${OLLAMA_MODEL2})`  : `${C.gray}—${C.reset} Ollama2`,
+    USE_OLLAMA  ? `${C.green}✔${C.reset} Ollama (${activeModel})`                              : `${C.red}✘${C.reset} Ollama`,
+    USE_OLLAMA2 ? `${C.green}✔${C.reset} Ollama2 (${OLLAMA_MODEL2})`                           : `${C.gray}—${C.reset} Ollama2`,
+    USE_OLLAMA3 ? `${C.green}✔${C.reset} ${C.magenta}HackModel (${OLLAMA_MODEL3})${C.reset}`  : `${C.gray}—${C.reset} HackModel`,
     USE_OR      ? `${C.green}✔${C.reset} OpenRouter`                   : `${C.gray}—${C.reset} OpenRouter`,
     LICENSE     ? `${C.green}✔${C.reset} G0DM0D3 Cloud`               : `${C.gray}—${C.reset} Cloud`,
   ];
@@ -496,11 +513,13 @@ async function askAI(userInput) {
 
   const raceBackends = [];
   if (uncensored) {
-    // Modo sin censura: solo dolphin3 local, nunca cloud
-    if (USE_OLLAMA) raceBackends.push(() => callOllama(messages));
+    // Modo sin censura: prioriza modelo pentest si está configurado, si no dolphin3
+    if (USE_OLLAMA3) raceBackends.push(() => callOllama(messages, OLLAMA_MODEL3));
+    if (USE_OLLAMA)  raceBackends.push(() => callOllama(messages));
   } else {
     if (USE_OLLAMA)  raceBackends.push(() => callOllama(messages));
     if (USE_OLLAMA2) raceBackends.push(() => callOllama(messages, OLLAMA_MODEL2));
+    if (USE_OLLAMA3) raceBackends.push(() => callOllama(messages, OLLAMA_MODEL3));
     if (USE_OR)      raceBackends.push(() => callOpenRouter(messages));
     if (LICENSE)     raceBackends.push(() => callCloud(prompt));
   }
@@ -638,20 +657,60 @@ async function handleCommand(rl, cmd) {
       break;
 
     case '/model':
-      if (arg) { activeModel = arg; pl(`${C.yellow}Modelo activo: ${activeModel}${C.reset}`); }
-      else       pl(`${C.gray}Modelo: ${activeModel}${C.reset}`);
+      if (arg) {
+        const resolved = PENTEST_MODEL_ALIASES[arg.toLowerCase()] || arg;
+        activeModel = resolved;
+        pl(`${C.yellow}Modelo activo: ${C.cyan}${activeModel}${C.reset}${resolved !== arg ? C.gray+` (alias: ${arg})`+C.reset : ''}`);
+      } else pl(`${C.gray}Modelo: ${C.cyan}${activeModel}${C.reset}`);
       break;
+
+    case '/hack-model': {
+      // Cambia al mejor modelo para pentesting según lo que esté disponible localmente
+      pl(`${C.gray}Verificando modelos de pentesting disponibles en Ollama...${C.reset}`);
+      try {
+        const res = await fetch(`${OLLAMA_URL}/api/tags`);
+        const d   = await res.json();
+        const available = (d.models || []).map(m => m.name);
+        // Prioridad: xoffense > gemma3:27b > gemma3:12b > dolphin3 > qwen2.5-coder
+        const priority = [
+          'hf.co/bartowski/xOffense-Qwen3-32B-GGUF:Q4_K_M',
+          'xoffense:32b', 'xoffense',
+          'gemma3:27b', 'gemma3:12b', 'gemma3',
+          'dolphin3:8b', 'dolphin3',
+          'qwen2.5-coder:14b', 'qwen2.5-coder:7b',
+        ];
+        const best = priority.find(m => available.includes(m)) || OLLAMA_MODEL3 || OLLAMA_MODEL;
+        activeModel = best;
+        pl(`\n${C.bold}${C.magenta}🔥 HackModel activado: ${C.cyan}${activeModel}${C.reset}`);
+        pl(`${C.gray}Modelos pentest disponibles en Ollama:${C.reset}`);
+        available.filter(m=>priority.includes(m)||m.includes('xoffense')||m.includes('gemma3')||m.includes('dolphin')).forEach(m=>{
+          pl(`  ${m === activeModel ? C.green+'→' : C.gray+' '} ${m}${C.reset}`);
+        });
+        pl(`\n${C.gray}Para descargar xOffense (mejor para hacking):${C.reset}`);
+        pl(`  ${C.cyan}ollama pull hf.co/bartowski/xOffense-Qwen3-32B-GGUF:Q4_K_M${C.reset}`);
+        pl(`${C.gray}Para descargar gemma4 (segundo lugar, más liviano):${C.reset}`);
+        pl(`  ${C.cyan}ollama pull gemma3:27b${C.reset}`);
+      } catch(e) {
+        pl(`${C.red}Ollama no disponible: ${e.message}${C.reset}`);
+        pl(`${C.gray}Inicialo con: ollama serve${C.reset}`);
+      }
+      break;
+    }
 
     case '/models':
       try {
         const res = await fetch(`${OLLAMA_URL}/api/tags`);
         const d   = await res.json();
         pl(`${C.bold}Modelos en Ollama:${C.reset}`);
+        const pentestModels = Object.values(PENTEST_MODEL_ALIASES);
         (d.models || []).forEach(m => {
           const gb  = (m.size / 1e9).toFixed(1);
           const tag = m.name === activeModel ? ` ${C.green}← activo${C.reset}` : '';
-          pl(`  ${C.cyan}${m.name}${C.reset} ${C.gray}(${gb} GB)${C.reset}${tag}`);
+          const hack = pentestModels.includes(m.name) ? ` ${C.magenta}[pentest]${C.reset}` : '';
+          pl(`  ${C.cyan}${m.name}${C.reset} ${C.gray}(${gb} GB)${C.reset}${hack}${tag}`);
         });
+        pl(`\n${C.gray}Aliases disponibles: ${Object.keys(PENTEST_MODEL_ALIASES).join(', ')}${C.reset}`);
+        pl(`${C.gray}Usar: /model <alias>  o  /hack-model${C.reset}`);
       } catch (e) { pl(`${C.red}Ollama no disponible: ${e.message}${C.reset}`); }
       break;
 
