@@ -274,7 +274,82 @@ const FS_TOOLS = [
   },
 ];
 
-const TOOLS = [...AI_TOOLS, ...FS_TOOLS];
+// ── Browser tools (Playwright) ────────────────────────────────────────────────
+
+const BROWSER_TOOLS = [
+  {
+    name: 'browser_open',
+    description: 'Abre una URL en Chromium y devuelve el texto visible de la página',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url:      { type: 'string', description: 'URL a abrir' },
+        headless: { type: 'boolean', description: 'Modo headless (default: true)' },
+        selector: { type: 'string', description: 'Selector CSS para esperar antes de extraer' },
+      },
+      required: ['url'],
+    },
+  },
+  {
+    name: 'browser_screenshot',
+    description: 'Captura screenshot de una URL y lo guarda en D:\\G0DM0D3-training\\screenshots\\',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url:      { type: 'string', description: 'URL a capturar' },
+        filename: { type: 'string', description: 'Nombre del archivo (sin extensión)' },
+        selector: { type: 'string', description: 'Selector CSS para hacer screenshot de un elemento' },
+      },
+      required: ['url'],
+    },
+  },
+  {
+    name: 'browser_click',
+    description: 'Hace click en un elemento de la página actualmente abierta',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        selector: { type: 'string', description: 'Selector CSS o texto del elemento' },
+        url:      { type: 'string', description: 'URL a abrir antes de hacer click (opcional)' },
+      },
+      required: ['selector'],
+    },
+  },
+  {
+    name: 'browser_fill',
+    description: 'Rellena un campo de formulario en la página actualmente abierta',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        selector: { type: 'string', description: 'Selector CSS del campo' },
+        value:    { type: 'string', description: 'Valor a escribir' },
+        submit:   { type: 'boolean', description: 'Presionar Enter después de llenar (default: false)' },
+      },
+      required: ['selector', 'value'],
+    },
+  },
+  {
+    name: 'browser_eval',
+    description: 'Ejecuta JavaScript en la página actualmente abierta y devuelve el resultado',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        script: { type: 'string', description: 'Código JavaScript a ejecutar (debe hacer return)' },
+        url:    { type: 'string', description: 'URL a abrir antes de ejecutar (opcional)' },
+      },
+      required: ['script'],
+    },
+  },
+  {
+    name: 'browser_close',
+    description: 'Cierra el navegador y libera recursos',
+    inputSchema: { type: 'object', properties: {} },
+  },
+];
+
+const BROWSER_TOOL_NAMES = new Set(BROWSER_TOOLS.map(t => t.name));
+
+const TOOLS = [...AI_TOOLS, ...FS_TOOLS, ...BROWSER_TOOLS];
 const FS_TOOL_NAMES = new Set(FS_TOOLS.map(t => t.name));
 
 // ── Helpers de sistema de archivos ───────────────────────────────────────────
@@ -435,6 +510,85 @@ async function handleFsTool(name, args) {
 
     default:
       throw new Error(`FS tool desconocido: ${name}`);
+  }
+}
+
+// ── Browser control (Playwright) ─────────────────────────────────────────────
+
+let _browser = null;
+let _page    = null;
+const SCREENSHOTS_DIR = 'D:\\G0DM0D3-training\\screenshots';
+
+async function getBrowser(headless = true) {
+  if (_browser) return { browser: _browser, page: _page };
+  const { chromium } = require('playwright');
+  _browser = await chromium.launch({ headless });
+  const ctx = await _browser.newContext();
+  _page = await ctx.newPage();
+  return { browser: _browser, page: _page };
+}
+
+async function handleBrowserTool(name, args) {
+  switch (name) {
+    case 'browser_open': {
+      const { browser, page } = await getBrowser(args.headless !== false);
+      await page.goto(args.url, { timeout: 20000, waitUntil: 'domcontentloaded' });
+      if (args.selector) await page.waitForSelector(args.selector, { timeout: 5000 }).catch(() => {});
+      const title = await page.title();
+      const text  = await page.evaluate(() => document.body?.innerText || '');
+      return `Título: ${title}\nURL: ${page.url()}\n\n${text.slice(0, 8000)}`;
+    }
+
+    case 'browser_screenshot': {
+      const { page } = await getBrowser(true);
+      await page.goto(args.url, { timeout: 20000, waitUntil: 'domcontentloaded' });
+      require('fs').mkdirSync(SCREENSHOTS_DIR, { recursive: true });
+      const fname = (args.filename || `screenshot-${Date.now()}`) + '.png';
+      const dest  = pathLib.join(SCREENSHOTS_DIR, fname);
+      if (args.selector) {
+        const el = await page.$(args.selector);
+        if (el) await el.screenshot({ path: dest });
+        else    await page.screenshot({ path: dest });
+      } else {
+        await page.screenshot({ path: dest, fullPage: true });
+      }
+      return `Screenshot guardado: ${dest}`;
+    }
+
+    case 'browser_click': {
+      if (args.url) {
+        const { page } = await getBrowser(true);
+        await page.goto(args.url, { timeout: 20000, waitUntil: 'domcontentloaded' });
+      }
+      if (!_page) throw new Error('No hay página abierta. Usa browser_open primero.');
+      await _page.click(args.selector, { timeout: 5000 });
+      return `Click en "${args.selector}" ejecutado.`;
+    }
+
+    case 'browser_fill': {
+      if (!_page) throw new Error('No hay página abierta. Usa browser_open primero.');
+      await _page.fill(args.selector, args.value);
+      if (args.submit) await _page.press(args.selector, 'Enter');
+      return `Campo "${args.selector}" llenado con "${args.value}".`;
+    }
+
+    case 'browser_eval': {
+      if (args.url) {
+        const { page } = await getBrowser(true);
+        await page.goto(args.url, { timeout: 20000, waitUntil: 'domcontentloaded' });
+      }
+      if (!_page) throw new Error('No hay página abierta. Usa browser_open primero.');
+      const result = await _page.evaluate(new Function(args.script));
+      return JSON.stringify(result, null, 2);
+    }
+
+    case 'browser_close': {
+      if (_browser) { await _browser.close(); _browser = null; _page = null; }
+      return 'Navegador cerrado.';
+    }
+
+    default:
+      throw new Error(`Browser tool desconocido: ${name}`);
   }
 }
 
@@ -628,6 +782,8 @@ rl.on('line', async (line) => {
       let response;
       if (FS_TOOL_NAMES.has(name)) {
         response = await handleFsTool(name, args || {});
+      } else if (BROWSER_TOOL_NAMES.has(name)) {
+        response = await handleBrowserTool(name, args || {});
       } else {
         const prompt = buildPrompt(name, args || {});
         response = await callHybrid(prompt, name);

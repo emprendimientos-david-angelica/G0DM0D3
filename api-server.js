@@ -765,6 +765,37 @@ app.get('/v1/dataset/export', async (req, res) => {
   }
 });
 
+// POST /v1/score  { license_code, query, response, model }  — marca respuesta como golden
+app.post('/v1/score', async (req, res) => {
+  const { license_code, query, response, model, golden = true } = req.body || {};
+  if (!license_code || !query || !response) {
+    return res.status(400).json({ error: 'license_code, query y response son requeridos' });
+  }
+  try {
+    const lic = await validateLicense(license_code.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+    if (!lic) return res.status(403).json({ error: 'Licencia inválida' });
+    if (!pool) return res.status(503).json({ error: 'DB no disponible' });
+    await pool.query(
+      `UPDATE query_cache SET is_golden = $1, score = GREATEST(score, 2000)
+         WHERE query = $2 AND response = $3`,
+      [golden, query, response]
+    );
+    // Si no existía, insertarla como golden directamente
+    const { rowCount } = await pool.query(
+      `SELECT 1 FROM query_cache WHERE query = $1 AND response = $2 LIMIT 1`,
+      [query, response]
+    );
+    if (!rowCount) {
+      await saveQueryCache(query, response, model || 'unknown', 2000, 'cli-score', null);
+      await pool.query(`UPDATE query_cache SET is_golden = TRUE WHERE query = $1 AND response = $2`, [query, response]);
+    }
+    return res.json({ ok: true, golden });
+  } catch (e) {
+    Sentry.captureException(e);
+    return res.status(500).json({ error: e.message });
+  }
+});
+
 // Listar modelos — requerido por la spec OpenAI para que los IDEs detecten el servidor
 app.get('/v1/models', (_req, res) => {
   res.json({

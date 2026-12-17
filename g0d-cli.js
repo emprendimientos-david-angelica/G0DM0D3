@@ -247,6 +247,11 @@ function showHelp() {
   ${C.cyan}/find <texto>${C.reset}                    Busca texto en archivos del proyecto
   ${C.cyan}/run <comando>${C.reset}                   Ejecuta comando y lleva output al contexto
 
+${C.bold}Browser (Playwright):${C.reset}
+  ${C.cyan}/browse <url>${C.reset}                    Abre URL y carga el texto en el contexto
+  ${C.cyan}/search <query>${C.reset}                  Busca en DuckDuckGo e inyecta resultados
+  ${C.cyan}/screenshot <url>${C.reset}                Captura screenshot → D:\\G0DM0D3-training\\screenshots\\
+
 ${C.bold}Comandos git:${C.reset}
   ${C.cyan}/git${C.reset}                Ver estado del repo
   ${C.cyan}/diff [staged]${C.reset}      Carga git diff en contexto
@@ -704,6 +709,75 @@ async function handleCommand(rl, cmd) {
       break;
     }
 
+    // ── /browse <url> ─────────────────────────────────────────────────────────
+    case '/browse': {
+      if (!arg) { pl(`${C.red}Uso: /browse <url>${C.reset}`); break; }
+      const url = arg.startsWith('http') ? arg : `https://${arg}`;
+      pl(`${C.gray}Abriendo ${url}...${C.reset}`);
+      try {
+        const { chromium } = require('playwright');
+        const browser = await chromium.launch({ headless: true });
+        const page    = await browser.newPage();
+        await page.goto(url, { timeout: 20000, waitUntil: 'domcontentloaded' });
+        const title = await page.title();
+        const text  = await page.evaluate(() => document.body?.innerText || '');
+        await browser.close();
+        const content = text.slice(0, 6000);
+        pl(`${C.bold}${C.cyan}${title}${C.reset} — ${url}`);
+        messages.push({ role: 'user',      content: `[Página web: ${url}]\nTítulo: ${title}\n\n${content}` });
+        messages.push({ role: 'assistant', content: `Contenido de ${url} cargado. ¿Qué quieres saber?` });
+        pl(`${C.green}${content.split('\n').length} líneas cargadas en contexto.${C.reset}`);
+      } catch (e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── /screenshot <url> ─────────────────────────────────────────────────────
+    case '/screenshot': {
+      if (!arg) { pl(`${C.red}Uso: /screenshot <url>${C.reset}`); break; }
+      const url = arg.startsWith('http') ? arg : `https://${arg}`;
+      const screenshotsDir = 'D:\\G0DM0D3-training\\screenshots';
+      pl(`${C.gray}Capturando ${url}...${C.reset}`);
+      try {
+        const { chromium } = require('playwright');
+        const browser = await chromium.launch({ headless: true });
+        const page    = await browser.newPage();
+        await page.goto(url, { timeout: 20000, waitUntil: 'domcontentloaded' });
+        require('fs').mkdirSync(screenshotsDir, { recursive: true });
+        const fname = `screenshot-${Date.now()}.png`;
+        const dest  = require('path').join(screenshotsDir, fname);
+        await page.screenshot({ path: dest, fullPage: true });
+        await browser.close();
+        pl(`${C.green}✔ Screenshot guardado: ${dest}${C.reset}`);
+      } catch (e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── /search <query> ───────────────────────────────────────────────────────
+    case '/search': {
+      if (!arg) { pl(`${C.red}Uso: /search <query>${C.reset}`); break; }
+      const searchUrl = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(arg)}`;
+      pl(`${C.gray}Buscando "${arg}"...${C.reset}`);
+      try {
+        const { chromium } = require('playwright');
+        const browser = await chromium.launch({ headless: true });
+        const page    = await browser.newPage();
+        await page.goto(searchUrl, { timeout: 20000, waitUntil: 'domcontentloaded' });
+        const results = await page.evaluate(() => {
+          return Array.from(document.querySelectorAll('.result')).slice(0, 8).map(r => ({
+            title: r.querySelector('.result__title')?.innerText?.trim() || '',
+            url:   r.querySelector('.result__url')?.innerText?.trim() || '',
+            snippet: r.querySelector('.result__snippet')?.innerText?.trim() || '',
+          }));
+        });
+        await browser.close();
+        const formatted = results.map((r, i) => `${i + 1}. **${r.title}**\n   ${r.url}\n   ${r.snippet}`).join('\n\n');
+        pl(`${C.bold}Resultados para "${arg}":${C.reset}\n${formatted}`);
+        messages.push({ role: 'user',      content: `[Búsqueda web: "${arg}"]\n\n${formatted}` });
+        messages.push({ role: 'assistant', content: `Resultados de búsqueda para "${arg}" cargados. ¿Qué necesitas?` });
+      } catch (e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
     // ── /uncensored — toggle modo sin censura ─────────────────────────────────
     case '/uncensored':
       uncensored = !uncensored;
@@ -828,7 +902,14 @@ async function main() {
   // One-shot mode
   const oneShot = args.filter(a => !a.startsWith('-')).join(' ').trim();
   if (oneShot) {
-    await askAI(oneShot);
+    if (oneShot.startsWith('/')) {
+      // Comando en modo one-shot: crear rl mínimo para los prompts de confirmación
+      const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+      await handleCommand(rl, oneShot);
+      rl.close();
+    } else {
+      await askAI(oneShot);
+    }
     return;
   }
 
