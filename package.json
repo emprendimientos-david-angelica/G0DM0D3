@@ -5,7 +5,8 @@
   "description": "🧠 G0DM0D3 - Liberated AI Chat Interface for Hackers",
   "license": "AGPL-3.0",
   "bin": {
-    "g0dm0d3-mcp": "mcp-server.js"
+    "g0dm0d3-mcp": "mcp-server.js",
+    "g0d": "g0d-cli.js"
   },
   "scripts": {
     "dev": "next dev",
