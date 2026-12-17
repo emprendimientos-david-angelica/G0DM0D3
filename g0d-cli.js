@@ -17,17 +17,29 @@
 const readline = require('readline');
 const fs       = require('fs');
 const path     = require('path');
+const os       = require('os');
 
-// ── Config ───────────────────────────────────────────────────────────────────
+// ── Config — lee ~/.g0dm0d3 primero, env vars sobreescriben ──────────────────
 
-const OLLAMA_URL    = (process.env.G0DM0D3_OLLAMA_URL   || 'http://localhost:11434').replace(/\/$/, '');
-const OLLAMA_MODEL  = process.env.G0DM0D3_OLLAMA_MODEL  || 'qwen2.5-coder:14b';
-const OLLAMA_MODEL2 = process.env.G0DM0D3_OLLAMA_MODEL2 || '';
-const OR_KEY        = process.env.G0DM0D3_OR_KEY        || '';
-const OR_MODEL      = process.env.G0DM0D3_OR_MODEL      || 'deepseek/deepseek-coder-v2';
-const API_URL       = (process.env.G0DM0D3_API_URL || 'https://web-production-8dc51b87.up.railway.app').replace(/\/$/, '');
-const LICENSE       = process.env.G0DM0D3_LICENSE       || '';
-const TRAINING_LOG  = process.env.G0DM0D3_TRAINING_LOG  || 'D:\\G0DM0D3-training\\conversations.jsonl';
+function loadConfig() {
+  const cfgPath = path.join(os.homedir(), '.g0dm0d3');
+  try {
+    const raw = fs.readFileSync(cfgPath, 'utf8');
+    return JSON.parse(raw);
+  } catch { return {}; }
+}
+
+const cfg = loadConfig();
+const e   = k => process.env[k] || cfg[k] || '';
+
+const OLLAMA_URL    = (e('G0DM0D3_OLLAMA_URL')   || 'http://localhost:11434').replace(/\/$/, '');
+const OLLAMA_MODEL  =  e('G0DM0D3_OLLAMA_MODEL')  || 'qwen2.5-coder:14b';
+const OLLAMA_MODEL2 =  e('G0DM0D3_OLLAMA_MODEL2') || '';
+const OR_KEY        =  e('G0DM0D3_OR_KEY')        || '';
+const OR_MODEL      =  e('G0DM0D3_OR_MODEL')      || 'deepseek/deepseek-coder-v2';
+const API_URL       = (e('G0DM0D3_API_URL')       || 'https://web-production-8dc51b87.up.railway.app').replace(/\/$/, '');
+const LICENSE       =  e('G0DM0D3_LICENSE')       || '';
+const TRAINING_LOG  =  e('G0DM0D3_TRAINING_LOG')  || path.join('D:\\', 'G0DM0D3-training', 'conversations.jsonl');
 
 const USE_OLLAMA  = Boolean(OLLAMA_URL);
 const USE_OLLAMA2 = Boolean(OLLAMA_URL && OLLAMA_MODEL2);
