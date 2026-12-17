@@ -285,7 +285,8 @@ function banner() {
   pl(` ██║   ██║██║   ██║██║  ██║██║╚██╔╝██║██║   ██║██║  ██║ ╚═══██╗`);
   pl(` ╚██████╔╝╚██████╔╝██████╔╝██║ ╚═╝ ██║╚██████╔╝██████╔╝██████╔╝`);
   pl(`  ╚═════╝  ╚═════╝ ╚═════╝ ╚═╝     ╚═╝ ╚═════╝ ╚═════╝ ╚═════╝${C.reset}`);
-  pl(`  ${C.gray}CLI v2.0 — Sin restricciones · Hybrid AI · Git · Training logger${C.reset}\n`);
+  const { version: cliVersion } = require('./package.json');
+  pl(`  ${C.gray}CLI v${cliVersion} — Sin restricciones · Hybrid AI · Git · Training logger${C.reset}\n`);
 
   const backends = [
     USE_OLLAMA  ? `${C.green}✔${C.reset} Ollama (${activeModel})`      : `${C.red}✘${C.reset} Ollama`,
