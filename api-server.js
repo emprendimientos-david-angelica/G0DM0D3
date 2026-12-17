@@ -349,30 +349,28 @@ function raceFirst(runners) {
 
 async function initDB() {
   if (!pool) return;
-  try {
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS query_cache (
-        id         SERIAL PRIMARY KEY,
-        query      TEXT NOT NULL,
-        response   TEXT NOT NULL,
-        model      VARCHAR(100),
-        score      INTEGER,
-        is_golden  BOOLEAN DEFAULT FALSE,
-        source     VARCHAR(50)  DEFAULT 'web-ui',
-        tool       VARCHAR(100),
-        created_at TIMESTAMP DEFAULT NOW()
-      );
-      CREATE INDEX IF NOT EXISTS idx_query_cache_golden
-        ON query_cache(is_golden) WHERE is_golden = TRUE;
-      CREATE INDEX IF NOT EXISTS idx_query_cache_source
-        ON query_cache(source);
-      ALTER TABLE query_cache ADD COLUMN IF NOT EXISTS source VARCHAR(50) DEFAULT 'web-ui';
-      ALTER TABLE query_cache ADD COLUMN IF NOT EXISTS tool   VARCHAR(100);
-    `);
-    console.log('DB: query_cache table ready');
-  } catch (e) {
-    console.warn('DB initDB failed (non-fatal):', e.message);
+  // pg requires one statement per query() call for DDL to execute reliably
+  const steps = [
+    `CREATE TABLE IF NOT EXISTS query_cache (
+       id         SERIAL PRIMARY KEY,
+       query      TEXT NOT NULL,
+       response   TEXT NOT NULL,
+       model      VARCHAR(100),
+       score      INTEGER,
+       is_golden  BOOLEAN DEFAULT FALSE,
+       source     VARCHAR(50)  DEFAULT 'web-ui',
+       tool       VARCHAR(100),
+       created_at TIMESTAMP DEFAULT NOW()
+     )`,
+    `CREATE INDEX IF NOT EXISTS idx_query_cache_golden ON query_cache(is_golden) WHERE is_golden = TRUE`,
+    `CREATE INDEX IF NOT EXISTS idx_query_cache_source ON query_cache(source)`,
+    `ALTER TABLE query_cache ADD COLUMN IF NOT EXISTS source VARCHAR(50) DEFAULT 'web-ui'`,
+    `ALTER TABLE query_cache ADD COLUMN IF NOT EXISTS tool   VARCHAR(100)`,
+  ];
+  for (const sql of steps) {
+    try { await pool.query(sql); } catch (e) { console.warn('DB initDB step failed:', e.message); }
   }
+  console.log('DB: query_cache table ready');
 }
 
 async function saveQueryCache(query, response, model, score, source = 'web-ui', tool = null) {
