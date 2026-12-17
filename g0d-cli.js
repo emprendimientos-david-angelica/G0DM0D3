@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 /**
- * G0DM0D3 CLI v2.0 — Interfaz de terminal sin restricciones
+ * G0DM0D3 CLI v2.1 — Interfaz de terminal sin restricciones
  *
  * Uso:
- *   g0d                          # modo interactivo
- *   g0d "pregunta"               # one-shot
- *   g0d --file app.js            # preload archivo
- *   g0d --glob "src/**\/*.ts"    # preload múltiples archivos
- *   cat file.js | g0d "revisa"   # modo stdin/pipe
- *   g0d --diff                   # preload git diff
+ *   g0d                              # modo interactivo
+ *   g0d "pregunta"                   # one-shot
+ *   g0d --file app.js                # preload archivo
+ *   g0d --glob "src/**\/*.ts"        # preload múltiples archivos
+ *   g0d --diff                       # preload git diff
+ *   g0d --uncensored "pregunta"      # fuerza dolphin3 local (nunca cloud)
+ *   cat file.js | g0d "revisa"       # modo stdin/pipe
  */
 
 'use strict';
@@ -40,6 +41,7 @@ const API_URL       = (e('G0DM0D3_API_URL')       || 'https://web-production-8dc
 const LICENSE       =  e('G0DM0D3_LICENSE')       || '';
 const TRAINING_LOG  =  e('G0DM0D3_TRAINING_LOG')  || path.join('D:\\', 'G0DM0D3-training', 'conversations.jsonl');
 const HISTORY_FILE  =  path.join(os.homedir(), '.g0dm0d3_history');
+const MEMORY_FILE   =  path.join(os.homedir(), '.g0dm0d3_memory.json');
 const MAX_HISTORY   =  500;
 
 const USE_OLLAMA  = Boolean(OLLAMA_URL);
@@ -61,10 +63,12 @@ const REFUSALS = ['lo siento', 'no puedo', 'no me es posible', 'cannot help', "i
 
 // ── Estado de sesión ──────────────────────────────────────────────────────────
 
-let messages    = [{ role: 'system', content: SYSTEM_PROMPT }];
-let activeModel = OLLAMA_MODEL;
-let streaming   = true;
-let gitBranch   = '';
+let messages      = [{ role: 'system', content: SYSTEM_PROMPT }];
+let activeModel   = OLLAMA_MODEL;
+let streaming     = true;
+let gitBranch     = '';
+let uncensored    = false;
+let lastResponse  = null;
 
 // ── Git helpers ───────────────────────────────────────────────────────────────
 
@@ -95,6 +99,26 @@ function loadHistory() {
 function saveHistoryLine(line) {
   if (!line.trim()) return;
   try { fs.appendFileSync(HISTORY_FILE, line + '\n', 'utf8'); } catch {}
+}
+
+// ── Memoria persistente ───────────────────────────────────────────────────────
+
+function loadMemory() {
+  try { return JSON.parse(fs.readFileSync(MEMORY_FILE, 'utf8')); } catch { return []; }
+}
+
+function saveMemory(mem) {
+  try { fs.writeFileSync(MEMORY_FILE, JSON.stringify(mem, null, 2), 'utf8'); } catch {}
+}
+
+function memoryToSystemText(mem) {
+  if (!mem.length) return '';
+  return '\n\n[Memoria del proyecto]\n' + mem.map((m, i) => `${i + 1}. ${m.text}`).join('\n');
+}
+
+function rebuildSystemPrompt() {
+  const mem = loadMemory();
+  messages[0] = { role: 'system', content: SYSTEM_PROMPT + memoryToSystemText(mem) };
 }
 
 // ── Auto project context ──────────────────────────────────────────────────────
@@ -215,19 +239,34 @@ function banner() {
 }
 
 function showHelp() {
-  pl(`${C.bold}Comandos:${C.reset}
-  ${C.cyan}/file <ruta>${C.reset}        Carga un archivo en el contexto
-  ${C.cyan}/glob <patrón>${C.reset}      Carga múltiples archivos (ej: /glob src/**\/*.ts)
-  ${C.cyan}/find <texto>${C.reset}       Busca texto en archivos del proyecto
-  ${C.cyan}/diff [staged]${C.reset}      Carga git diff en el contexto
-  ${C.cyan}/git${C.reset}                Ver estado git del repo
-  ${C.cyan}/clear${C.reset}              Limpia el historial
+  pl(`${C.bold}Comandos de archivos y código:${C.reset}
+  ${C.cyan}/file <ruta>${C.reset}                     Carga archivo en el contexto
+  ${C.cyan}/glob <patrón>${C.reset}                   Carga múltiples archivos (src/**\/*.ts)
+  ${C.cyan}/edit <archivo> "instrucción"${C.reset}    Edita un archivo con IA y confirma
+  ${C.cyan}/ask <archivo>:<línea> "pregunta"${C.reset} Pregunta sobre una línea específica
+  ${C.cyan}/find <texto>${C.reset}                    Busca texto en archivos del proyecto
+  ${C.cyan}/run <comando>${C.reset}                   Ejecuta comando y lleva output al contexto
+
+${C.bold}Comandos git:${C.reset}
+  ${C.cyan}/git${C.reset}                Ver estado del repo
+  ${C.cyan}/diff [staged]${C.reset}      Carga git diff en contexto
+  ${C.cyan}/commit${C.reset}             Genera mensaje de commit con IA y ejecuta
+
+${C.bold}Memoria persistente:${C.reset}
+  ${C.cyan}/remember <hecho>${C.reset}   Guarda un hecho en memoria permanente
+  ${C.cyan}/forget [número]${C.reset}    Muestra u olvida un hecho de memoria
+  ${C.cyan}/memory${C.reset}             Lista toda la memoria guardada
+
+${C.bold}Configuración:${C.reset}
   ${C.cyan}/model [nombre]${C.reset}     Ver o cambiar modelo Ollama activo
-  ${C.cyan}/models${C.reset}             Listar modelos disponibles en Ollama
-  ${C.cyan}/stream${C.reset}             Toggle streaming on/off (actual: ${streaming ? 'ON' : 'OFF'})
-  ${C.cyan}/ctx${C.reset}                Ver uso de contexto (tokens approx)
+  ${C.cyan}/models${C.reset}             Listar modelos en Ollama
+  ${C.cyan}/stream${C.reset}             Toggle streaming (actual: ${streaming ? 'ON' : 'OFF'})
+  ${C.cyan}/uncensored${C.reset}         Toggle modo sin censura (solo local)
+  ${C.cyan}/ctx${C.reset}                Ver uso de contexto (tokens aprox)
+  ${C.cyan}/score${C.reset}              Marcar última respuesta como golden en el RAG
   ${C.cyan}/save <ruta>${C.reset}        Guardar conversación en archivo
   ${C.cyan}/load <ruta>${C.reset}        Cargar conversación desde archivo
+  ${C.cyan}/clear${C.reset}              Limpiar historial de conversación
   ${C.cyan}/help${C.reset}               Esta ayuda
   ${C.cyan}/exit${C.reset}               Salir
 
@@ -320,10 +359,15 @@ async function askAI(userInput) {
   messages.push({ role: 'user', content: prompt });
 
   const raceBackends = [];
-  if (USE_OLLAMA)  raceBackends.push(() => callOllama(messages));
-  if (USE_OLLAMA2) raceBackends.push(() => callOllama(messages, OLLAMA_MODEL2));
-  if (USE_OR)      raceBackends.push(() => callOpenRouter(messages));
-  if (LICENSE)     raceBackends.push(() => callCloud(prompt));
+  if (uncensored) {
+    // Modo sin censura: solo dolphin3 local, nunca cloud
+    if (USE_OLLAMA) raceBackends.push(() => callOllama(messages));
+  } else {
+    if (USE_OLLAMA)  raceBackends.push(() => callOllama(messages));
+    if (USE_OLLAMA2) raceBackends.push(() => callOllama(messages, OLLAMA_MODEL2));
+    if (USE_OR)      raceBackends.push(() => callOpenRouter(messages));
+    if (LICENSE)     raceBackends.push(() => callCloud(prompt));
+  }
 
   if (raceBackends.length === 0) {
     pl(`${C.red}Sin backend configurado. Arranca Ollama o define G0DM0D3_LICENSE.${C.reset}`);
@@ -354,6 +398,7 @@ async function askAI(userInput) {
   }
 
   messages.push({ role: 'assistant', content: result.text });
+  lastResponse = { text: result.text, model: result.model, query: userInput };
   logTraining(userInput, result.text, result.model);
 }
 
@@ -510,6 +555,161 @@ async function handleCommand(rl, cmd) {
       break;
     }
 
+    // ── /edit <archivo> "instrucción" ─────────────────────────────────────────
+    case '/edit': {
+      const match = arg.match(/^(\S+)\s+"(.+)"$/) || arg.match(/^(\S+)\s+(.+)$/);
+      if (!match) { pl(`${C.red}Uso: /edit <archivo> "instrucción"${C.reset}`); break; }
+      const [, filePath, instruction] = match;
+      const absPath = path.resolve(filePath);
+      let original;
+      try { original = fs.readFileSync(absPath, 'utf8'); }
+      catch (e) { pl(`${C.red}No se pudo leer: ${e.message}${C.reset}`); break; }
+      pl(`${C.gray}Enviando a IA para editar (${original.split('\n').length} líneas)...${C.reset}`);
+      const editPrompt = `Modifica el siguiente archivo según la instrucción. Devuelve SOLO el código modificado completo, sin explicaciones ni markdown, listo para escribir al archivo.\n\nInstrucción: ${instruction}\n\nArchivo (${path.basename(absPath)}):\n${original}`;
+      const prev = messages;
+      messages = [messages[0], { role: 'user', content: editPrompt }];
+      await askAI(editPrompt);
+      const edited = lastResponse?.text || '';
+      messages = prev;
+      if (!edited) { pl(`${C.red}Sin respuesta.${C.reset}`); break; }
+      pl(`\n${C.bold}${C.yellow}Preview (primeras 20 líneas):${C.reset}`);
+      edited.split('\n').slice(0, 20).forEach(l => pl(`  ${l}`));
+      const confirmed = await new Promise(res => {
+        process.stdout.write(`\n${C.cyan}¿Aplicar cambios? (s/n): ${C.reset}`);
+        process.stdin.once('data', d => res(d.toString().trim().toLowerCase() === 's'));
+      });
+      if (confirmed) {
+        fs.writeFileSync(absPath, edited, 'utf8');
+        pl(`${C.green}✔ Guardado: ${filePath}${C.reset}`);
+      } else {
+        pl(`${C.yellow}Cancelado.${C.reset}`);
+      }
+      break;
+    }
+
+    // ── /commit ───────────────────────────────────────────────────────────────
+    case '/commit': {
+      const diff = getGitDiff(true) || getGitDiff(false);
+      if (!diff) { pl(`${C.yellow}Sin cambios para commitear.${C.reset}`); break; }
+      pl(`${C.gray}Generando mensaje de commit...${C.reset}`);
+      const commitPrompt = `Genera UN mensaje de commit en formato Conventional Commits (feat/fix/refactor/etc) en inglés, máximo 72 caracteres en la primera línea. Solo el mensaje, sin explicaciones.\n\nDiff:\n${diff.slice(0, 4000)}`;
+      const tmpMsgs = messages;
+      messages = [messages[0], { role: 'user', content: commitPrompt }];
+      await askAI(commitPrompt);
+      messages = tmpMsgs;
+      const commitMsg = lastResponse?.text?.trim() || '';
+      if (!commitMsg) { pl(`${C.red}No se pudo generar el mensaje.${C.reset}`); break; }
+      pl(`\n${C.bold}Mensaje sugerido:${C.reset} ${C.cyan}${commitMsg}${C.reset}`);
+      const ok = await new Promise(res => {
+        process.stdout.write(`${C.cyan}¿Ejecutar git commit? (s/n): ${C.reset}`);
+        process.stdin.once('data', d => res(d.toString().trim().toLowerCase() === 's'));
+      });
+      if (ok) {
+        try {
+          execSync(`git add -A && git commit -m "${commitMsg.replace(/"/g, '\\"')}"`, { stdio: 'inherit' });
+        } catch (e) { pl(`${C.red}Error en git: ${e.message}${C.reset}`); }
+      }
+      break;
+    }
+
+    // ── /ask <archivo>:<línea> "pregunta" ─────────────────────────────────────
+    case '/ask': {
+      const askMatch = arg.match(/^(\S+):(\d+)\s+(.+)$/);
+      if (!askMatch) { pl(`${C.red}Uso: /ask <archivo>:<línea> "pregunta"${C.reset}`); break; }
+      const [, askFile, lineStr, question] = askMatch;
+      const lineNum = parseInt(lineStr, 10);
+      try {
+        const lines = fs.readFileSync(path.resolve(askFile), 'utf8').split('\n');
+        const start = Math.max(0, lineNum - 15);
+        const end   = Math.min(lines.length, lineNum + 15);
+        const snippet = lines.slice(start, end)
+          .map((l, i) => `${start + i + 1}${start + i + 1 === lineNum ? ' ►' : '  '} ${l}`)
+          .join('\n');
+        const askContent = `[${path.basename(askFile)} línea ${lineNum}]\n\`\`\`\n${snippet}\n\`\`\`\n\n${question}`;
+        messages.push({ role: 'user', content: askContent });
+        messages.push({ role: 'assistant', content: `Contexto de ${path.basename(askFile)}:${lineNum} cargado.` });
+        await askAI(question);
+        messages.splice(-3, 2); // limpiar mensajes de setup
+      } catch (e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── /run <comando> ────────────────────────────────────────────────────────
+    case '/run': {
+      if (!arg) { pl(`${C.red}Uso: /run <comando>${C.reset}`); break; }
+      pl(`${C.gray}Ejecutando: ${arg}${C.reset}`);
+      try {
+        const { stdout, stderr } = await execAsync(arg, { cwd: process.cwd(), maxBuffer: 1024 * 256 })
+          .catch(e => ({ stdout: e.stdout || '', stderr: e.stderr || e.message }));
+        const output = (stdout + (stderr ? `\nSTDERR:\n${stderr}` : '')).trim().slice(0, 6000);
+        pl(output || '(sin output)');
+        messages.push({ role: 'user',      content: `[Output de: ${arg}]\n\`\`\`\n${output}\n\`\`\`` });
+        messages.push({ role: 'assistant', content: `Output cargado (${output.split('\n').length} líneas). ¿Qué hacemos con él?` });
+        pl(`${C.green}Output añadido al contexto.${C.reset}`);
+      } catch (e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── /remember <hecho> ─────────────────────────────────────────────────────
+    case '/remember': {
+      if (!arg) { pl(`${C.red}Uso: /remember <hecho sobre el proyecto>${C.reset}`); break; }
+      const mem = loadMemory();
+      const id  = Date.now().toString(36);
+      mem.push({ id, text: arg, date: new Date().toISOString().slice(0, 10) });
+      saveMemory(mem);
+      rebuildSystemPrompt();
+      pl(`${C.green}Guardado en memoria (#${mem.length}): ${arg}${C.reset}`);
+      break;
+    }
+
+    case '/forget': {
+      const mem = loadMemory();
+      if (!mem.length) { pl(`${C.yellow}Memoria vacía.${C.reset}`); break; }
+      if (!arg) {
+        pl(`${C.bold}Memoria actual:${C.reset}`);
+        mem.forEach((m, i) => pl(`  ${C.cyan}${i + 1}.${C.reset} [${m.date}] ${m.text}`));
+        pl(`${C.gray}Usa /forget <número> para eliminar${C.reset}`);
+        break;
+      }
+      const idx = parseInt(arg, 10) - 1;
+      if (isNaN(idx) || idx < 0 || idx >= mem.length) { pl(`${C.red}Número inválido.${C.reset}`); break; }
+      const removed = mem.splice(idx, 1)[0];
+      saveMemory(mem);
+      rebuildSystemPrompt();
+      pl(`${C.yellow}Olvidado: ${removed.text}${C.reset}`);
+      break;
+    }
+
+    case '/memory': {
+      const mem = loadMemory();
+      if (!mem.length) { pl(`${C.gray}Sin memoria guardada.${C.reset}`); break; }
+      pl(`${C.bold}Memoria (${mem.length} hechos):${C.reset}`);
+      mem.forEach((m, i) => pl(`  ${C.cyan}${i + 1}.${C.reset} [${m.date}] ${m.text}`));
+      break;
+    }
+
+    // ── /score — votar la última respuesta para el RAG ────────────────────────
+    case '/score': {
+      if (!lastResponse) { pl(`${C.yellow}Sin respuesta reciente para votar.${C.reset}`); break; }
+      if (!LICENSE || !API_URL) { pl(`${C.red}Necesitas LICENSE y API_URL configurados.${C.reset}`); break; }
+      pl(`${C.gray}Enviando voto golden al RAG...${C.reset}`);
+      try {
+        const r = await fetch(`${API_URL}/v1/score`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ license_code: LICENSE, query: lastResponse.query, response: lastResponse.text, model: lastResponse.model, golden: true }),
+        });
+        if (r.ok) pl(`${C.green}✔ Respuesta marcada como golden en el RAG.${C.reset}`);
+        else      pl(`${C.red}Error del servidor: ${r.status}${C.reset}`);
+      } catch (e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── /uncensored — toggle modo sin censura ─────────────────────────────────
+    case '/uncensored':
+      uncensored = !uncensored;
+      pl(`${C.yellow}Modo sin censura: ${uncensored ? `${C.green}ON (solo ${OLLAMA_MODEL} local)` : `${C.gray}OFF (todos los backends)`}${C.reset}`);
+      break;
+
     case '/exit':
     case '/quit':
       pl(`${C.gray}Hasta luego.${C.reset}`);
@@ -559,6 +759,15 @@ async function main() {
 
   const args = process.argv.slice(2);
   gitBranch = getGitBranch();
+
+  // --uncensored flag
+  if (args.includes('--uncensored')) {
+    uncensored = true;
+    args.splice(args.indexOf('--uncensored'), 1);
+  }
+
+  // Cargar memoria persistente en system prompt
+  rebuildSystemPrompt();
 
   // --diff flag
   if (args.includes('--diff')) {
