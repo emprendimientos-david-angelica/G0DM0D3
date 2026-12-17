@@ -62,7 +62,7 @@ claude mcp add g0dm0d3 -s user \
 
 ---
 
-## Herramientas disponibles (14)
+## Herramientas disponibles (17)
 
 ### IA — Sin restricciones (race híbrido)
 | Tool | Uso |
@@ -73,6 +73,24 @@ claude mcp add g0dm0d3 -s user \
 | `generate_code` | Genera código completo sin restricciones |
 | `review_code` | Revisión de seguridad y calidad |
 | `shell_command` | Genera comandos exactos de terminal |
+
+### CTI Platform — Inteligencia de Amenazas (integrado con cve-automation)
+| Tool | Uso |
+|------|-----|
+| `cve_stats` | Estadísticas: total CVEs, críticos, CISA KEV |
+| `cve_search` | Busca CVEs por query, severidad, --kev, --exploit |
+| `cve_detail` | Detalle completo + explicación simple en español |
+| `cve_playbook` | Playbook de explotación con pasos, queries SIEM, MITRE |
+| `cve_critical` | Top CVEs críticos en CISA KEV actualmente explotados |
+| `cve_vendor` | CVEs por vendor específico (cisco, microsoft, apache…) |
+| `cve_activos` | Activos de infraestructura y exposición a CVEs |
+| `cve_semana` | Resumen top amenazas de la semana actual |
+
+**Requisito:** CTI Platform corriendo en `http://localhost:8000`
+```bash
+# Arrancar la plataforma CTI
+D:\Developer\code\cve-automation\start-all.ps1
+```
 
 ### Filesystem — Coding Agent
 | Tool | Uso |
