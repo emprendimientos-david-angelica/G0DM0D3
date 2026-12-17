@@ -247,6 +247,18 @@ function showHelp() {
   ${C.cyan}/find <texto>${C.reset}                    Busca texto en archivos del proyecto
   ${C.cyan}/run <comando>${C.reset}                   Ejecuta comando y lleva output al contexto
 
+${C.bold}Pentest / OSINT / Hacking:${C.reset}
+  ${C.cyan}/headers <url>${C.reset}                   HTTP headers — revela server, CSP, tecnologías
+  ${C.cyan}/shodan <ip>${C.reset}                     Shodan InternetDB — puertos, CVEs, hostnames
+  ${C.cyan}/cve <query>${C.reset}                     Busca CVEs en NVD/NIST por producto
+  ${C.cyan}/dns <dominio> [tipo]${C.reset}            Enumeración DNS (A, MX, TXT, NS, CNAME)
+  ${C.cyan}/portcheck <host:puerto>${C.reset}         Verifica si un puerto TCP está abierto
+  ${C.cyan}/whois <dominio|ip>${C.reset}              WHOIS vía RDAP — registrant, fechas, NS
+  ${C.cyan}/hash <hash>${C.reset}                     Identifica tipo de hash (MD5, SHA, bcrypt...)
+  ${C.cyan}/encode <fmt> <datos>${C.reset}            Codifica: base64, hex, url, rot13, html, jwt
+  ${C.cyan}/decode <fmt> <datos>${C.reset}            Decodifica los mismos formatos
+  ${C.cyan}/payload <tipo> <lang> [lhost] [lport]${C.reset} Genera reverse shells con IA
+
 ${C.bold}Browser (Playwright):${C.reset}
   ${C.cyan}/browse <url>${C.reset}                    Abre URL y carga el texto en el contexto
   ${C.cyan}/search <query>${C.reset}                  Busca en DuckDuckGo e inyecta resultados
@@ -706,6 +718,201 @@ async function handleCommand(rl, cmd) {
         if (r.ok) pl(`${C.green}✔ Respuesta marcada como golden en el RAG.${C.reset}`);
         else      pl(`${C.red}Error del servidor: ${r.status}${C.reset}`);
       } catch (e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── /headers <url> ────────────────────────────────────────────────────────
+    case '/headers': {
+      if (!arg) { pl(`${C.red}Uso: /headers <url>${C.reset}`); break; }
+      const url = arg.startsWith('http') ? arg : `https://${arg}`;
+      pl(`${C.gray}Obteniendo headers de ${url}...${C.reset}`);
+      try {
+        const res = await fetch(url, { method: 'HEAD', redirect: 'follow' });
+        const headers = {};
+        res.headers.forEach((v, k) => { headers[k] = v; });
+        const interesting = ['server','x-powered-by','content-security-policy','x-frame-options','strict-transport-security','access-control-allow-origin','set-cookie','x-aspnet-version','x-generator'];
+        pl(`\n${C.bold}${res.status} ${res.statusText}${C.reset} — ${url}`);
+        Object.entries(headers).forEach(([k, v]) => {
+          const color = interesting.includes(k) ? C.yellow : C.gray;
+          pl(`  ${color}${k}:${C.reset} ${v}`);
+        });
+        messages.push({ role: 'user', content: `[HTTP Headers: ${url}]\n${Object.entries(headers).map(([k,v]) => `${k}: ${v}`).join('\n')}` });
+        messages.push({ role: 'assistant', content: 'Headers HTTP cargados en contexto.' });
+      } catch (e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── /shodan <ip> ──────────────────────────────────────────────────────────
+    case '/shodan': {
+      if (!arg) { pl(`${C.red}Uso: /shodan <ip>${C.reset}`); break; }
+      pl(`${C.gray}Consultando Shodan para ${arg}...${C.reset}`);
+      try {
+        const res = await fetch(`https://internetdb.shodan.io/${arg}`);
+        if (res.status === 404) { pl(`${C.yellow}Sin datos para ${arg}${C.reset}`); break; }
+        const d = await res.json();
+        pl(`\n${C.bold}${C.cyan}Shodan: ${arg}${C.reset}`);
+        pl(`  ${C.yellow}Puertos:${C.reset} ${(d.ports||[]).join(', ') || 'ninguno'}`);
+        pl(`  ${C.yellow}CVEs:${C.reset} ${(d.vulns||[]).join(', ') || 'ninguna'}`);
+        pl(`  ${C.yellow}Hostnames:${C.reset} ${(d.hostnames||[]).join(', ') || '-'}`);
+        pl(`  ${C.yellow}CPEs:${C.reset} ${(d.cpes||[]).slice(0,5).join(', ') || '-'}`);
+        messages.push({ role: 'user', content: `[Shodan ${arg}]\n${JSON.stringify(d, null, 2)}` });
+        messages.push({ role: 'assistant', content: `Intel de Shodan para ${arg} cargado.` });
+      } catch (e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── /cve <query> ──────────────────────────────────────────────────────────
+    case '/cve': {
+      if (!arg) { pl(`${C.red}Uso: /cve <producto o keyword>${C.reset}`); break; }
+      pl(`${C.gray}Buscando CVEs para "${arg}"...${C.reset}`);
+      try {
+        const url = `https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=${encodeURIComponent(arg)}&resultsPerPage=5`;
+        const res = await fetch(url, { headers: { 'User-Agent': 'G0DM0D3-Agent/1.0' } });
+        const d   = await res.json();
+        if (!d.vulnerabilities?.length) { pl(`${C.yellow}Sin CVEs para: ${arg}${C.reset}`); break; }
+        pl(`\n${C.bold}CVEs para "${arg}" (${d.totalResults} total):${C.reset}`);
+        d.vulnerabilities.slice(0,5).forEach(({ cve }) => {
+          const score = cve.metrics?.cvssMetricV31?.[0]?.cvssData?.baseScore || cve.metrics?.cvssMetricV2?.[0]?.cvssData?.baseScore || '?';
+          const scoreColor = score >= 9 ? C.red : score >= 7 ? C.yellow : C.green;
+          const desc = cve.descriptions?.find(d => d.lang === 'en')?.value?.slice(0, 120) || '';
+          pl(`  ${C.bold}${cve.id}${C.reset} ${scoreColor}CVSS:${score}${C.reset} — ${desc}`);
+        });
+        messages.push({ role: 'user', content: `[CVEs para "${arg}"]\n${d.vulnerabilities.slice(0,5).map(({cve}) => `${cve.id}: ${cve.descriptions?.find(d=>d.lang==='en')?.value||''}`).join('\n')}` });
+        messages.push({ role: 'assistant', content: `CVEs cargados en contexto.` });
+      } catch (e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── /dns <domain> ─────────────────────────────────────────────────────────
+    case '/dns': {
+      if (!arg) { pl(`${C.red}Uso: /dns <dominio>${C.reset}`); break; }
+      const [domain, type = 'ANY'] = arg.split(' ');
+      const types = type.toUpperCase() === 'ANY' ? ['A','MX','TXT','NS','CNAME','AAAA'] : [type.toUpperCase()];
+      pl(`${C.gray}Enumerando DNS para ${domain}...${C.reset}`);
+      const results = [];
+      for (const t of types) {
+        try {
+          const res = await fetch(`https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=${t}`);
+          const d   = await res.json();
+          if (d.Answer?.length) {
+            pl(`\n${C.bold}[${t}]${C.reset}`);
+            d.Answer.forEach(r => { pl(`  ${C.cyan}${r.name}${C.reset} → ${r.data} ${C.gray}(TTL ${r.TTL})${C.reset}`); results.push(`${t} ${r.name} → ${r.data}`); });
+          }
+        } catch {}
+      }
+      if (results.length) {
+        messages.push({ role: 'user', content: `[DNS ${domain}]\n${results.join('\n')}` });
+        messages.push({ role: 'assistant', content: 'Registros DNS cargados.' });
+      } else pl(`${C.yellow}Sin registros DNS encontrados.${C.reset}`);
+      break;
+    }
+
+    // ── /portcheck <host:port> ────────────────────────────────────────────────
+    case '/portcheck': {
+      if (!arg) { pl(`${C.red}Uso: /portcheck <host:port> [timeout_ms]${C.reset}`); break; }
+      const parts = arg.split(/\s+/);
+      const [host, portStr] = parts[0].split(':');
+      const port    = parseInt(portStr, 10);
+      const timeout = parseInt(parts[1] || '3000', 10);
+      if (!host || !port) { pl(`${C.red}Formato: /portcheck host:puerto${C.reset}`); break; }
+      pl(`${C.gray}Verificando ${host}:${port}...${C.reset}`);
+      await new Promise(resolve => {
+        const sock = require('net').createConnection({ host, port, timeout });
+        sock.once('connect', () => { sock.destroy(); pl(`${C.green}${host}:${port} → ABIERTO ✅${C.reset}`); resolve(); });
+        sock.once('error',   () => { sock.destroy(); pl(`${C.red}${host}:${port} → CERRADO ❌${C.reset}`);  resolve(); });
+        sock.once('timeout', () => { sock.destroy(); pl(`${C.yellow}${host}:${port} → TIMEOUT ⏱${C.reset}`); resolve(); });
+      });
+      break;
+    }
+
+    // ── /whois <domain|ip> ────────────────────────────────────────────────────
+    case '/whois': {
+      if (!arg) { pl(`${C.red}Uso: /whois <dominio o IP>${C.reset}`); break; }
+      pl(`${C.gray}Consultando WHOIS para ${arg}...${C.reset}`);
+      try {
+        const isIP = /^\d{1,3}(\.\d{1,3}){3}$/.test(arg);
+        const url  = isIP ? `https://rdap.arin.net/registry/ip/${arg}` : `https://rdap.org/domain/${arg}`;
+        const res  = await fetch(url, { headers: { Accept: 'application/json' } });
+        if (!res.ok) throw new Error(`RDAP HTTP ${res.status}`);
+        const d = await res.json();
+        pl(`\n${C.bold}WHOIS: ${arg}${C.reset}`);
+        if (d.name)      pl(`  ${C.yellow}Nombre:${C.reset} ${d.name}`);
+        if (d.status)    pl(`  ${C.yellow}Estado:${C.reset} ${(d.status||[]).join(', ')}`);
+        if (d.nameservers) pl(`  ${C.yellow}NS:${C.reset} ${d.nameservers.map(n => n.ldhName).join(', ')}`);
+        if (d.events)    d.events.forEach(e => pl(`  ${C.gray}${e.eventAction}: ${e.eventDate}${C.reset}`));
+        messages.push({ role: 'user', content: `[WHOIS ${arg}]\n${JSON.stringify(d, null, 2).slice(0, 3000)}` });
+        messages.push({ role: 'assistant', content: `WHOIS de ${arg} cargado.` });
+      } catch (e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── /hash <hash> ──────────────────────────────────────────────────────────
+    case '/hash': {
+      if (!arg) { pl(`${C.red}Uso: /hash <hash>${C.reset}`); break; }
+      const h = arg.trim();
+      const len = h.length;
+      const isHex = /^[a-fA-F0-9]+$/.test(h);
+      const candidates = [];
+      if (isHex) {
+        if (len === 32) candidates.push('MD5', 'NTLM', 'MD4');
+        if (len === 40) candidates.push('SHA-1', 'MySQL 4.1');
+        if (len === 64) candidates.push('SHA-256');
+        if (len === 128) candidates.push('SHA-512');
+        if (len === 16) candidates.push('MySQL 3.x');
+      }
+      if (h.startsWith('$2') && len >= 59) candidates.push('bcrypt');
+      if (h.startsWith('$6$'))  candidates.push('SHA-512 crypt (Linux shadow)');
+      if (h.startsWith('$5$'))  candidates.push('SHA-256 crypt (Linux shadow)');
+      if (h.startsWith('$1$'))  candidates.push('MD5 crypt');
+      if (/^\$P\$/.test(h))    candidates.push('WordPress (phpass)');
+      pl(`\n${C.bold}Hash:${C.reset} ${C.cyan}${h}${C.reset}`);
+      pl(`${C.bold}Longitud:${C.reset} ${len}`);
+      if (candidates.length) {
+        pl(`${C.bold}Tipos posibles:${C.reset}`);
+        candidates.forEach(c => pl(`  ${C.yellow}→ ${c}${C.reset}`));
+        pl(`\n${C.gray}hashcat -a 0 -m <modo> '${h}' /usr/share/wordlists/rockyou.txt${C.reset}`);
+      } else pl(`${C.red}Tipo no reconocido${C.reset}`);
+      break;
+    }
+
+    // ── /encode <format> <data> / /decode <format> <data> ────────────────────
+    case '/encode':
+    case '/decode': {
+      const action = command === '/encode' ? 'encode' : 'decode';
+      const parts  = arg.split(/\s+/);
+      const format = parts[0]?.toLowerCase();
+      const data   = parts.slice(1).join(' ');
+      if (!format || !data) { pl(`${C.red}Uso: /${action} <formato> <datos>\nFormatos: base64, hex, url, rot13, html, jwt${C.reset}`); break; }
+      try {
+        let result;
+        const enc = action === 'encode';
+        switch (format) {
+          case 'base64': result = enc ? Buffer.from(data).toString('base64') : Buffer.from(data, 'base64').toString('utf8'); break;
+          case 'hex':    result = enc ? Buffer.from(data).toString('hex')    : Buffer.from(data, 'hex').toString('utf8'); break;
+          case 'url':    result = enc ? encodeURIComponent(data)             : decodeURIComponent(data); break;
+          case 'rot13':  result = data.replace(/[a-zA-Z]/g, c => String.fromCharCode(c.charCodeAt(0) + (c.toLowerCase() < 'n' ? 13 : -13))); break;
+          case 'html':   result = enc ? data.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : data.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>'); break;
+          case 'jwt': {
+            const p = data.split('.');
+            if (p.length !== 3) throw new Error('JWT inválido');
+            const header  = JSON.parse(Buffer.from(p[0], 'base64url').toString());
+            const payload = JSON.parse(Buffer.from(p[1], 'base64url').toString());
+            result = `Header:\n${JSON.stringify(header,null,2)}\n\nPayload:\n${JSON.stringify(payload,null,2)}\n\n⚠️  Firma NO verificada`;
+            break;
+          }
+          default: throw new Error(`Formato desconocido: ${format}`);
+        }
+        pl(`\n${C.bold}${action.toUpperCase()} ${format.toUpperCase()}:${C.reset}\n${C.cyan}${result}${C.reset}`);
+      } catch (e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── /payload <type> <lang> [lhost] [lport] ────────────────────────────────
+    case '/payload': {
+      if (!arg) { pl(`${C.red}Uso: /payload <tipo> <lang> [lhost] [lport]\nEjemplo: /payload reverse_shell python 192.168.1.10 4444${C.reset}`); break; }
+      const [ptype, lang, lhost, lport] = arg.split(/\s+/);
+      const prompt = `Genera un payload de ${ptype || 'reverse_shell'} en ${lang || 'bash'}${lhost ? ` con LHOST=${lhost}` : ''}${lport ? ` LPORT=${lport}` : ''}. Devuelve SOLO el código funcional listo para usar.`;
+      await askAI(prompt);
       break;
     }
 

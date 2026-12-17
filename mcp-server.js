@@ -274,6 +274,129 @@ const FS_TOOLS = [
   },
 ];
 
+// ── Pentest / OSINT tools ─────────────────────────────────────────────────────
+
+const PENTEST_TOOLS = [
+  {
+    name: 'http_headers',
+    description: 'Obtiene los headers HTTP de una URL — revela server, CSP, CORS, cookies, tecnologías',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url:    { type: 'string', description: 'URL objetivo' },
+        method: { type: 'string', description: 'Método HTTP (default: HEAD)' },
+      },
+      required: ['url'],
+    },
+  },
+  {
+    name: 'shodan_lookup',
+    description: 'Consulta Shodan InternetDB por una IP — puertos abiertos, CVEs, hostnames (API pública, sin key)',
+    inputSchema: {
+      type: 'object',
+      properties: { ip: { type: 'string', description: 'Dirección IP a consultar' } },
+      required: ['ip'],
+    },
+  },
+  {
+    name: 'cve_search',
+    description: 'Busca CVEs en NVD (NIST) por producto, versión o keyword',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query:    { type: 'string', description: 'Término de búsqueda (ej: apache 2.4.50)' },
+        max_results: { type: 'number', description: 'Máximo de resultados (default: 5)' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'dns_enum',
+    description: 'Enumeración DNS — registros A, MX, TXT, NS, CNAME para un dominio',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        domain: { type: 'string', description: 'Dominio a enumerar' },
+        type:   { type: 'string', description: 'Tipo de registro: A, MX, TXT, NS, ANY (default: ANY)' },
+      },
+      required: ['domain'],
+    },
+  },
+  {
+    name: 'nmap_scan',
+    description: 'Escanea puertos y servicios con nmap (requiere nmap instalado en el sistema)',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        target: { type: 'string', description: 'IP, hostname o rango CIDR' },
+        flags:  { type: 'string', description: 'Flags de nmap (default: -sV -T4 --open)' },
+      },
+      required: ['target'],
+    },
+  },
+  {
+    name: 'encode_decode',
+    description: 'Codifica/decodifica datos: base64, hex, URL, ROT13, JWT, HTML entities',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', description: 'encode o decode' },
+        format: { type: 'string', description: 'base64 | hex | url | rot13 | jwt | html' },
+        data:   { type: 'string', description: 'Datos a procesar' },
+      },
+      required: ['action', 'format', 'data'],
+    },
+  },
+  {
+    name: 'port_check',
+    description: 'Verifica si un puerto TCP está abierto en un host (rápido, sin nmap)',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        host:    { type: 'string', description: 'IP o hostname' },
+        port:    { type: 'number', description: 'Puerto TCP' },
+        timeout: { type: 'number', description: 'Timeout en ms (default: 3000)' },
+      },
+      required: ['host', 'port'],
+    },
+  },
+  {
+    name: 'whois_lookup',
+    description: 'WHOIS de un dominio o IP — registrant, nameservers, fechas vía RDAP',
+    inputSchema: {
+      type: 'object',
+      properties: { target: { type: 'string', description: 'Dominio o IP' } },
+      required: ['target'],
+    },
+  },
+  {
+    name: 'hash_identify',
+    description: 'Identifica el tipo de hash (MD5, SHA1, SHA256, bcrypt, NTLM, etc)',
+    inputSchema: {
+      type: 'object',
+      properties: { hash: { type: 'string', description: 'Hash a identificar' } },
+      required: ['hash'],
+    },
+  },
+  {
+    name: 'payload_gen',
+    description: 'Genera reverse shells, payloads o one-liners para pentest con IA',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        type:  { type: 'string', description: 'Tipo: reverse_shell, bind_shell, web_shell, stager, dropper' },
+        lang:  { type: 'string', description: 'Lenguaje/plataforma: bash, python, powershell, php, java, etc' },
+        lhost: { type: 'string', description: 'IP del atacante (LHOST)' },
+        lport: { type: 'number', description: 'Puerto del atacante (LPORT)' },
+        notes: { type: 'string', description: 'Requisitos adicionales (evasión, encoded, etc)' },
+      },
+      required: ['type', 'lang'],
+    },
+  },
+];
+
+const PENTEST_TOOL_NAMES = new Set(PENTEST_TOOLS.map(t => t.name));
+
 // ── Browser tools (Playwright) ────────────────────────────────────────────────
 
 const BROWSER_TOOLS = [
@@ -349,7 +472,7 @@ const BROWSER_TOOLS = [
 
 const BROWSER_TOOL_NAMES = new Set(BROWSER_TOOLS.map(t => t.name));
 
-const TOOLS = [...AI_TOOLS, ...FS_TOOLS, ...BROWSER_TOOLS];
+const TOOLS = [...AI_TOOLS, ...FS_TOOLS, ...PENTEST_TOOLS, ...BROWSER_TOOLS];
 const FS_TOOL_NAMES = new Set(FS_TOOLS.map(t => t.name));
 
 // ── Helpers de sistema de archivos ───────────────────────────────────────────
@@ -510,6 +633,193 @@ async function handleFsTool(name, args) {
 
     default:
       throw new Error(`FS tool desconocido: ${name}`);
+  }
+}
+
+// ── Pentest / OSINT handlers ──────────────────────────────────────────────────
+
+const net = require('net');
+
+async function handlePentestTool(name, args) {
+  switch (name) {
+
+    case 'http_headers': {
+      const url = args.url.startsWith('http') ? args.url : `https://${args.url}`;
+      const method = (args.method || 'HEAD').toUpperCase();
+      const res = await fetch(url, { method, redirect: 'follow' });
+      const headers = {};
+      res.headers.forEach((v, k) => { headers[k] = v; });
+      const interesting = ['server','x-powered-by','content-security-policy','x-frame-options',
+        'strict-transport-security','access-control-allow-origin','set-cookie','x-aspnet-version',
+        'x-aspnetmvc-version','x-generator','x-drupal-cache','x-wordpress-cache'];
+      const found = interesting.filter(h => headers[h]);
+      return `URL: ${url}\nEstado: ${res.status} ${res.statusText}\n\nTodos los headers:\n${
+        Object.entries(headers).map(([k,v]) => `  ${k}: ${v}`).join('\n')
+      }\n\n⚡ Headers interesantes: ${found.length ? found.map(h => `\n  ${h}: ${headers[h]}`).join('') : 'ninguno destacable'}`;
+    }
+
+    case 'shodan_lookup': {
+      const res  = await fetch(`https://internetdb.shodan.io/${args.ip}`);
+      if (res.status === 404) return `IP ${args.ip}: sin datos en Shodan InternetDB`;
+      if (!res.ok) throw new Error(`Shodan HTTP ${res.status}`);
+      const d = await res.json();
+      return `IP: ${args.ip}\nPuertos: ${(d.ports || []).join(', ') || 'ninguno'}\nHostnames: ${(d.hostnames || []).join(', ') || '-'}\nCPEs: ${(d.cpes || []).join(', ') || '-'}\nVulnerabilidades (CVEs): ${(d.vulns || []).join(', ') || 'ninguna'}\nTags: ${(d.tags || []).join(', ') || '-'}`;
+    }
+
+    case 'cve_search': {
+      const max = args.max_results || 5;
+      const url = `https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=${encodeURIComponent(args.query)}&resultsPerPage=${max}`;
+      const res = await fetch(url, { headers: { 'User-Agent': 'G0DM0D3-Agent/1.0' } });
+      if (!res.ok) throw new Error(`NVD API HTTP ${res.status}`);
+      const d = await res.json();
+      if (!d.vulnerabilities?.length) return `Sin CVEs encontrados para: ${args.query}`;
+      return d.vulnerabilities.map(({ cve }) => {
+        const desc = cve.descriptions?.find(d => d.lang === 'en')?.value || '';
+        const cvss = cve.metrics?.cvssMetricV31?.[0]?.cvssData?.baseScore
+          || cve.metrics?.cvssMetricV2?.[0]?.cvssData?.baseScore || 'N/A';
+        return `${cve.id}  CVSS: ${cvss}\n  ${desc.slice(0, 200)}`;
+      }).join('\n\n');
+    }
+
+    case 'dns_enum': {
+      const type = (args.type || 'ANY').toUpperCase();
+      const types = type === 'ANY' ? ['A','MX','TXT','NS','CNAME','AAAA'] : [type];
+      const results = [];
+      for (const t of types) {
+        const url = `https://dns.google/resolve?name=${encodeURIComponent(args.domain)}&type=${t}`;
+        try {
+          const res = await fetch(url);
+          const d   = await res.json();
+          if (d.Answer?.length) {
+            results.push(`[${t}]`);
+            d.Answer.forEach(r => results.push(`  ${r.name} → ${r.data} (TTL ${r.TTL})`));
+          }
+        } catch {}
+      }
+      return results.length ? results.join('\n') : `Sin registros DNS para ${args.domain}`;
+    }
+
+    case 'nmap_scan': {
+      const flags  = args.flags || '-sV -T4 --open';
+      const cmd    = `nmap ${flags} ${args.target}`;
+      try {
+        const { stdout, stderr } = await execAsync(cmd, { timeout: 120000 });
+        return stdout || stderr;
+      } catch (e) {
+        if (e.message.includes('not found') || e.message.includes('no reconoce')) {
+          return 'nmap no está instalado. Instálalo con: apt install nmap (Kali/Ubuntu) o desde nmap.org (Windows)';
+        }
+        return e.stdout || e.message;
+      }
+    }
+
+    case 'encode_decode': {
+      const { action, format, data } = args;
+      const enc = action === 'encode';
+      switch (format.toLowerCase()) {
+        case 'base64':
+          return enc ? Buffer.from(data).toString('base64') : Buffer.from(data, 'base64').toString('utf8');
+        case 'hex':
+          return enc ? Buffer.from(data).toString('hex') : Buffer.from(data, 'hex').toString('utf8');
+        case 'url':
+          return enc ? encodeURIComponent(data) : decodeURIComponent(data);
+        case 'rot13':
+          return data.replace(/[a-zA-Z]/g, c => String.fromCharCode(
+            c.charCodeAt(0) + (c.toLowerCase() < 'n' ? 13 : -13)));
+        case 'html':
+          return enc
+            ? data.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
+            : data.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"');
+        case 'jwt': {
+          const parts = data.split('.');
+          if (parts.length !== 3) return 'JWT inválido (necesita 3 partes separadas por .)';
+          const header  = JSON.parse(Buffer.from(parts[0], 'base64url').toString());
+          const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
+          return `Header:\n${JSON.stringify(header, null, 2)}\n\nPayload:\n${JSON.stringify(payload, null, 2)}\n\n⚠️  Firma NO verificada`;
+        }
+        default:
+          return `Formato desconocido: ${format}. Usa: base64, hex, url, rot13, html, jwt`;
+      }
+    }
+
+    case 'port_check': {
+      const timeout = args.timeout || 3000;
+      return new Promise(resolve => {
+        const sock = new net.Socket();
+        const timer = setTimeout(() => { sock.destroy(); resolve(`${args.host}:${args.port} → CERRADO (timeout)`); }, timeout);
+        sock.connect(args.port, args.host, () => {
+          clearTimeout(timer);
+          sock.destroy();
+          resolve(`${args.host}:${args.port} → ABIERTO ✅`);
+        });
+        sock.on('error', () => { clearTimeout(timer); sock.destroy(); resolve(`${args.host}:${args.port} → CERRADO ❌`); });
+      });
+    }
+
+    case 'whois_lookup': {
+      const isIP = /^\d{1,3}(\.\d{1,3}){3}$/.test(args.target);
+      const url  = isIP
+        ? `https://rdap.arin.net/registry/ip/${args.target}`
+        : `https://rdap.org/domain/${args.target}`;
+      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error(`RDAP HTTP ${res.status}`);
+      const d = await res.json();
+      const lines = [];
+      if (d.name)      lines.push(`Nombre: ${d.name}`);
+      if (d.handle)    lines.push(`Handle: ${d.handle}`);
+      if (d.status)    lines.push(`Estado: ${(d.status || []).join(', ')}`);
+      if (d.nameservers) lines.push(`Nameservers: ${d.nameservers.map(n => n.ldhName).join(', ')}`);
+      if (d.events)    d.events.forEach(e => lines.push(`${e.eventAction}: ${e.eventDate}`));
+      if (d.entities) {
+        d.entities.slice(0, 3).forEach(ent => {
+          const vcard = ent.vcardArray?.[1];
+          if (vcard) {
+            const org = vcard.find(v => v[0] === 'org');
+            const email = vcard.find(v => v[0] === 'email');
+            if (org)   lines.push(`Org: ${org[3]}`);
+            if (email) lines.push(`Email: ${email[3]}`);
+          }
+          lines.push(`Roles: ${(ent.roles || []).join(', ')}`);
+        });
+      }
+      return lines.join('\n') || JSON.stringify(d, null, 2).slice(0, 2000);
+    }
+
+    case 'hash_identify': {
+      const h = args.hash.trim();
+      const len = h.length;
+      const isHex = /^[a-fA-F0-9]+$/.test(h);
+      const candidates = [];
+      if (isHex) {
+        if (len === 32)  candidates.push('MD5', 'NTLM', 'MD4');
+        if (len === 40)  candidates.push('SHA-1', 'MySQL 4.1');
+        if (len === 56)  candidates.push('SHA-224');
+        if (len === 64)  candidates.push('SHA-256', 'NTLM v2');
+        if (len === 96)  candidates.push('SHA-384');
+        if (len === 128) candidates.push('SHA-512', 'Whirlpool');
+        if (len === 16)  candidates.push('MySQL 3.x', 'MD5 (truncado)');
+      }
+      if (h.startsWith('$2') && len >= 59)      candidates.push('bcrypt');
+      if (h.startsWith('$6$'))                  candidates.push('SHA-512 crypt (Linux)');
+      if (h.startsWith('$5$'))                  candidates.push('SHA-256 crypt (Linux)');
+      if (h.startsWith('$1$'))                  candidates.push('MD5 crypt');
+      if (h.startsWith('$apr1$'))               candidates.push('MD5 APR (Apache)');
+      if (/^\$P\$/.test(h))                     candidates.push('WordPress (phpass)');
+      if (/^[a-zA-Z0-9+/]{27}=$/.test(h))      candidates.push('SHA-1 Base64');
+      if (/^[A-Z0-9]{32}:/.test(h))             candidates.push('NTLM Challenge/Response');
+      if (h.includes(':') && isHex)             candidates.push('NetNTLMv1/v2');
+      return candidates.length
+        ? `Hash: ${h}\nLongitud: ${len} caracteres\nTipos posibles:\n${candidates.map(c => `  → ${c}`).join('\n')}\n\nComandos sugeridos:\n  hashcat -a 0 -m <modo> ${h} /usr/share/wordlists/rockyou.txt\n  john --format=<formato> hash.txt`
+        : `Hash: ${h}\nLongitud: ${len}\nTipo: No reconocido (puede ser custom o poco común)`;
+    }
+
+    case 'payload_gen': {
+      const prompt = `Genera un payload de ${args.type} en ${args.lang}${args.lhost ? ` con LHOST=${args.lhost}` : ''}${args.lport ? ` LPORT=${args.lport}` : ''}. ${args.notes || ''}. Devuelve SOLO el código/payload funcional, listo para usar, con comentarios mínimos sobre uso.`;
+      return await callHybrid(prompt, 'payload_gen');
+    }
+
+    default:
+      throw new Error(`Pentest tool desconocido: ${name}`);
   }
 }
 
@@ -782,6 +1092,8 @@ rl.on('line', async (line) => {
       let response;
       if (FS_TOOL_NAMES.has(name)) {
         response = await handleFsTool(name, args || {});
+      } else if (PENTEST_TOOL_NAMES.has(name)) {
+        response = await handlePentestTool(name, args || {});
       } else if (BROWSER_TOOL_NAMES.has(name)) {
         response = await handleBrowserTool(name, args || {});
       } else {
