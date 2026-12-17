@@ -358,10 +358,16 @@ async function initDB() {
         model      VARCHAR(100),
         score      INTEGER,
         is_golden  BOOLEAN DEFAULT FALSE,
+        source     VARCHAR(50)  DEFAULT 'web-ui',
+        tool       VARCHAR(100),
         created_at TIMESTAMP DEFAULT NOW()
       );
       CREATE INDEX IF NOT EXISTS idx_query_cache_golden
         ON query_cache(is_golden) WHERE is_golden = TRUE;
+      CREATE INDEX IF NOT EXISTS idx_query_cache_source
+        ON query_cache(source);
+      ALTER TABLE query_cache ADD COLUMN IF NOT EXISTS source VARCHAR(50) DEFAULT 'web-ui';
+      ALTER TABLE query_cache ADD COLUMN IF NOT EXISTS tool   VARCHAR(100);
     `);
     console.log('DB: query_cache table ready');
   } catch (e) {
@@ -369,14 +375,14 @@ async function initDB() {
   }
 }
 
-async function saveQueryCache(query, response, model, score) {
+async function saveQueryCache(query, response, model, score, source = 'web-ui', tool = null) {
   if (!pool) return;
   try {
     const isGolden = score > 1500;
     await pool.query(
-      `INSERT INTO query_cache (query, response, model, score, is_golden)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [query, response, model, score, isGolden]
+      `INSERT INTO query_cache (query, response, model, score, is_golden, source, tool)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [query, response, model, score, isGolden, source, tool]
     );
   } catch (e) {
     console.warn('DB saveQueryCache failed (non-fatal):', e.message);
@@ -704,6 +710,60 @@ app.post('/v1/chat/completions', async (req, res) => {
     });
   } catch (e) {
     return res.status(500).json({ error: { message: e.message } });
+  }
+});
+
+// ── Training data ingest — recibe conversaciones del MCP server y otros clientes ──
+
+// POST /v1/ingest  { license_code, query, response, model, tool, source, score }
+app.post('/v1/ingest', async (req, res) => {
+  const { license_code, query, response, model, tool, source = 'mcp', score = 500 } = req.body || {};
+  if (!license_code || !query || !response) {
+    return res.status(400).json({ error: 'license_code, query y response son requeridos' });
+  }
+  try {
+    const lic = await validateLicense(license_code.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+    if (!lic) return res.status(403).json({ error: 'Licencia inválida' });
+    await saveQueryCache(query, response, model || 'unknown', score, source, tool || null);
+    return res.json({ ok: true });
+  } catch (e) {
+    Sentry.captureException(e);
+    return res.status(500).json({ error: e.message });
+  }
+});
+
+// GET /v1/dataset/export?license_code=XXX  — exporta todo como JSONL (ShareGPT)
+app.get('/v1/dataset/export', async (req, res) => {
+  const { license_code } = req.query;
+  if (!license_code) return res.status(400).json({ error: 'license_code required' });
+  try {
+    const lic = await validateLicense(license_code.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+    if (!lic) return res.status(403).json({ error: 'Licencia inválida' });
+    if (!pool) return res.status(503).json({ error: 'DB no disponible' });
+    const { rows } = await pool.query(
+      `SELECT id, query, response, model, score, is_golden, source, tool, created_at
+         FROM query_cache ORDER BY created_at DESC LIMIT 50000`
+    );
+    res.setHeader('Content-Type', 'application/x-ndjson');
+    res.setHeader('Content-Disposition', 'attachment; filename=g0dm0d3-dataset.jsonl');
+    for (const r of rows) {
+      res.write(JSON.stringify({
+        id: r.id,
+        source: r.source,
+        tool: r.tool,
+        model: r.model,
+        is_golden: r.is_golden,
+        created_at: r.created_at,
+        conversations: [
+          { from: 'human', value: r.query },
+          { from: 'gpt',   value: r.response },
+        ],
+      }) + '\n');
+    }
+    res.end();
+  } catch (e) {
+    Sentry.captureException(e);
+    return res.status(500).json({ error: e.message });
   }
 });
 
