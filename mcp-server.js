@@ -541,7 +541,19 @@ const VCAM_TOOLS = [
 ];
 const VCAM_TOOL_NAMES = new Set(VCAM_TOOLS.map(t => t.name));
 
-const TOOLS = [...AI_TOOLS, ...FS_TOOLS, ...PENTEST_TOOLS, ...ADVANCED_TOOLS, ...OFFENSIVE_TOOLS, ...CTI_TOOLS, ...VCAM_TOOLS, ...BROWSER_TOOLS];
+// ── Payment Card Security tools ───────────────────────────────────────────────
+const PAYMENT_TOOLS = [
+  { name: 'track_info',       description: 'Explica formato ISO 7813: Track 1, 2, 3, Service Codes, CVV', inputSchema: { type:'object', properties:{} } },
+  { name: 'track_parse',      description: 'Parsea datos de pista magnética (Track1/Track2) — PCI DSS scanner', inputSchema: { type:'object', properties:{ track_data:{type:'string'} }, required:['track_data'] } },
+  { name: 'luhn_check',       description: 'Verifica algoritmo de Luhn en un número de tarjeta', inputSchema: { type:'object', properties:{ number:{type:'string'} }, required:['number'] } },
+  { name: 'emv_info',         description: 'Explica EMV chip: flujo de transacción, APDUs, SDA/DDA/CDA', inputSchema: { type:'object', properties:{} } },
+  { name: 'nfc_info',         description: 'Explica NFC contactless payments: ISO 14443, relay attacks, shimming', inputSchema: { type:'object', properties:{} } },
+  { name: 'tokenization_info',description: 'Explica tokenización EMVCo: Apple Pay, Google Pay, DPAN, TSP', inputSchema: { type:'object', properties:{} } },
+  { name: 'skimmer_detect',   description: 'Técnicas de detección de skimmers en ATM/POS (investigación forense)', inputSchema: { type:'object', properties:{} } },
+];
+const PAYMENT_TOOL_NAMES = new Set(PAYMENT_TOOLS.map(t => t.name));
+
+const TOOLS = [...AI_TOOLS, ...FS_TOOLS, ...PENTEST_TOOLS, ...ADVANCED_TOOLS, ...OFFENSIVE_TOOLS, ...CTI_TOOLS, ...VCAM_TOOLS, ...PAYMENT_TOOLS, ...BROWSER_TOOLS];
 const FS_TOOL_NAMES = new Set(FS_TOOLS.map(t => t.name));
 
 // ── Helpers de sistema de archivos ───────────────────────────────────────────
@@ -1364,6 +1376,60 @@ async function handleVcamTool(name, args) {
   }
 }
 
+// ── Payment Card Security handler ────────────────────────────────────────────
+
+function luhnCheck(num) {
+  const digits = String(num).replace(/\D/g,'').split('').reverse().map(Number);
+  const sum = digits.reduce((acc,d,i)=>{ if(i%2===1){d*=2;if(d>9)d-=9;} return acc+d; },0);
+  return sum%10===0;
+}
+function binLookup(b6) {
+  const b=String(b6).slice(0,6), n=parseInt(b);
+  if(b[0]==='4') return 'Visa';
+  if(n>=510000&&n<=559999) return 'Mastercard';
+  if(n>=222100&&n<=272099) return 'Mastercard (2-series)';
+  if(n>=340000&&n<=349999||n>=370000&&n<=379999) return 'American Express';
+  if(n>=6011000||n>=644000&&n<=659999) return 'Discover';
+  if(n>=352800&&n<=358999) return 'JCB';
+  return `Desconocido (BIN: ${b})`;
+}
+
+async function handlePaymentTool(name, args) {
+  switch(name) {
+    case 'track_info': return `ISO 7813 — Track 1: %B<PAN>^<NOMBRE>^<YYYYMM><SC><DD>?\nTrack 2: ;<PAN>=<YYYYMM><SC><DD>?\nTrack 3: prácticamente obsoleto (prepago europeo)\nService Code 101=online+PIN, 201=chip-only, 601=nacional\nCVV/CVC: derivado con 3DES(PAN+Expiry+SC) — nunca almacenar`;
+    case 'track_parse': {
+      const { track_data } = args;
+      const lines = [];
+      const t2 = track_data.match(/^;([0-9]{1,19})=(\d{4})(\d{3})([0-9]*)\?/);
+      if(t2) {
+        const [,pan,exp,sc,dd]=t2;
+        lines.push(`Track 2: PAN ${pan.slice(0,6)}****${pan.slice(-4)} (${pan.length}d)`);
+        lines.push(`Expira: 20${exp.slice(0,2)}/${exp.slice(2,4)}`);
+        lines.push(`Service Code: ${sc}`);
+        lines.push(`Luhn: ${luhnCheck(pan)?'VÁLIDO':'INVÁLIDO'}`);
+        lines.push(`Emisor: ${binLookup(pan)}`);
+      }
+      const t1 = track_data.match(/^%([A-Z])([0-9]{1,19})\^([^^]{1,26})\^(\d{4})(\d{3})/);
+      if(t1) {
+        const [,fmt,pan,name2,exp,sc]=t1;
+        lines.push(`Track 1: PAN ${pan.slice(0,6)}****${pan.slice(-4)}, Titular: ${name2.trim()}`);
+        lines.push(`Expira: 20${exp.slice(0,2)}/${exp.slice(2,4)} | SC: ${sc}`);
+        lines.push(`Luhn: ${luhnCheck(pan)?'VÁLIDO':'INVÁLIDO'}`);
+      }
+      return lines.length ? lines.join('\n') : 'Formato no reconocido (Track1 inicia %, Track2 inicia ;)';
+    }
+    case 'luhn_check': {
+      const n = args.number.replace(/\D/g,'');
+      return `${n.slice(0,6)}****${n.slice(-4)} (${n.length}d)\nLuhn: ${luhnCheck(n)?'VÁLIDO':'INVÁLIDO'}\nEmisor: ${binLookup(n)}`;
+    }
+    case 'emv_info': return `EMV (ISO 7816): SELECT AID → GPO → READ RECORDS → GENERATE AC (ARQC)\nARQC: criptograma único por transacción → banco verifica → ARPC → TC/AAC\nMás seguro que banda: clave privada nunca sale del chip, cada transacción es única\nSDA/DDA/CDA: niveles de autenticación de datos`;
+    case 'nfc_info': return `NFC contactless: ISO 14443 a 13.56 MHz, alcance ~4cm\nFlujo: SELECT PPSE → SELECT AID → GPO → READ RECORDS → GENERATE AC\nVulnerabilidades: relay attack (Proxmark3), eavesdropping, Track2 en plaintext (tarjetas viejas), shimming\nApple/Google Pay usan DPAN (Device Account Number) — el PAN real nunca viaja`;
+    case 'tokenization_info': return `EMVCo Tokenization: PAN → Token (DPAN) + Domain restrictions\nApple Pay: PAN → Visa/MC TSP → DPAN en Secure Element → ARQC por transacción\nSi roban el DPAN: inútil sin el SE que lo firma\nGateway tokens (Stripe/Braintree): el gateway guarda el PAN, da referencia\nPCI DSS: nunca almacenar SAD post-auth (tracks, CVV, PIN)`;
+    case 'skimmer_detect': return `Tipos: deep-insert (dentro del slot), overlay (encima), shimmer (lámina para chip), PIN overlay\nIndicadores: lector más salido, teclado grueso, Bluetooth desconocido (nRF Connect), piezas sueltas\nHerramientas: Proxmark3, nRF Connect, RF detector físico\nPor qué el chip no evita todo: magstripe fallback sigue activo en muchos ATMs`;
+    default: throw new Error(`Payment tool desconocido: ${name}`);
+  }
+}
+
 // ── CTI Platform + EvilGinx3 handlers ────────────────────────────────────────
 
 const CTI_BASE = process.env.CTI_API_URL || 'http://localhost:8000/api/v1';
@@ -1758,6 +1824,8 @@ rl.on('line', async (line) => {
         response = await handleCtiTool(name, args || {});
       } else if (VCAM_TOOL_NAMES.has(name)) {
         response = await handleVcamTool(name, args || {});
+      } else if (PAYMENT_TOOL_NAMES.has(name)) {
+        response = await handlePaymentTool(name, args || {});
       } else if (BROWSER_TOOL_NAMES.has(name)) {
         response = await handleBrowserTool(name, args || {});
       } else {

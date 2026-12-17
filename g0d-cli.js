@@ -576,6 +576,41 @@ function logTraining(query, response, model, tags = []) {
   }
 }
 
+// ── Payment card helpers ──────────────────────────────────────────────────────
+
+function luhnCheck(num) {
+  const digits = String(num).replace(/\D/g,'').split('').reverse().map(Number);
+  const sum = digits.reduce((acc, d, i) => {
+    if (i % 2 === 1) { d *= 2; if (d > 9) d -= 9; }
+    return acc + d;
+  }, 0);
+  return sum % 10 === 0;
+}
+
+function luhnDigit(partial) {
+  for (let d = 0; d <= 9; d++) {
+    if (luhnCheck(partial + d)) return d;
+  }
+  return -1;
+}
+
+function binLookup(bin6) {
+  const b = String(bin6).slice(0,6);
+  const n = parseInt(b);
+  if (b[0]==='4') return `Visa`;
+  if (n>=510000&&n<=559999) return `Mastercard`;
+  if (n>=222100&&n<=272099) return `Mastercard (2-series)`;
+  if (n>=340000&&n<=349999||n>=370000&&n<=379999) return `American Express`;
+  if (n>=6011000&&n<=6011999||n>=644000&&n<=659999||n>=622126&&n<=622925) return `Discover`;
+  if (n>=300000&&n<=305999||n>=380000&&n<=399999) return `Diners Club`;
+  if (n>=352800&&n<=358999) return `JCB`;
+  if (b.startsWith('636')) return `Inter (Colombia)`;
+  if (b.startsWith('458')) return `Visa Bancolombia`;
+  if (b.startsWith('473')) return `Visa Davivienda`;
+  if (b.startsWith('416')) return `Visa Nequi`;
+  return `Desconocido (BIN: ${b})`;
+}
+
 // ── Comandos ──────────────────────────────────────────────────────────────────
 
 async function handleCommand(rl, cmd) {
@@ -1486,6 +1521,230 @@ async function handleCommand(rl, cmd) {
       }
       if (!found.length) pl(`\n${C.green}Sin XSS reflejado (posible filtro/encoding)${C.reset}`);
       else pl(`\n${C.bold}${C.red}${found.length} payload(s) reflejado(s)!${C.reset}\n${C.gray}Siguiente: prueba en Burp Suite con DOM listener${C.reset}`);
+      break;
+    }
+
+    // ── Payment Card Security — Tracks, EMV, NFC, Tokenización ──────────────
+    case '/track-info': {
+      pl(`\n${C.bold}📊 ISO 7813 — Formato de Pistas Magnéticas${C.reset}\n`);
+      pl(`${C.cyan}TRACK 1${C.reset} (IATA, 79 chars alfanumérico, 210 bpi)`);
+      pl(`  Formato:  %B<PAN>^<NOMBRE>^<YYYYMM><SC><DD><PVV><DISC>${C.reset}`);
+      pl(`  Campos:   % = start sentinel`);
+      pl(`            B  = format code (B=bank)`);
+      pl(`            PAN = Primary Account Number (hasta 19 dígitos)`);
+      pl(`            NOMBRE = Apellido/Nombre (hasta 26 chars)`);
+      pl(`            YYYYMM = Fecha expiración`);
+      pl(`            SC = Service Code (3 dígitos)`);
+      pl(`            DD = Discretionary Data`);
+      pl(`            ? = end sentinel   LRC = Longitudinal Redundancy Check\n`);
+      pl(`${C.cyan}TRACK 2${C.reset} (ABA, 40 chars numérico, 75 bpi — el que leen los ATMs/POS)`);
+      pl(`  Formato:  ;<PAN>=<YYYYMM><SC><DD>?`);
+      pl(`  Campos:   ; = start sentinel`);
+      pl(`            PAN = hasta 19 dígitos`);
+      pl(`            = = field separator`);
+      pl(`            YYYYMM = expiración`);
+      pl(`            SC = Service Code`);
+      pl(`            DD = Discretionary Data (PIN offset, CVV/CVC)\n`);
+      pl(`${C.cyan}TRACK 3${C.reset} (THRIFT — raro, casi obsoleto, solo crédito/débito europeo antiguo)`);
+      pl(`  Formato:  !<interbank data>?`);
+      pl(`  Uso:      Reload de tarjetas prepago, saldo en algunas tarjetas privadas`);
+      pl(`  Estado:   ${C.yellow}Prácticamente en desuso. EMV/chip lo reemplazó.${C.reset}\n`);
+      pl(`${C.gray}Service Code (SC) — valores clave:${C.reset}`);
+      const SC = [['101','Internacional, solo mag stripe, PIN requerido'],['120','Internacional, mag stripe, sin PIN (online)'],['201','Internacional, solo chip'],['221','Internacional, chip, sin PIN'],['601','Solo uso nacional, solo mag stripe']];
+      SC.forEach(([k,v])=>pl(`  ${C.yellow}${k}${C.reset} = ${v}`));
+      pl(`\n${C.gray}CVV/CVC: derivado de PAN+Expiry+SC con 3DES usando clave del emisor. Nunca se almacena.${C.reset}`);
+      pl(`${C.gray}Ver también: /emv-info  /nfc-info  /tokenization  /luhn <numero>${C.reset}`);
+      break;
+    }
+
+    case '/track-parse': {
+      if (!arg) { pl(`${C.red}Uso: /track-parse "<track_data>"${C.reset}\nEjemplo: /track-parse ";4111111111111111=25121011000012345678?"\n${C.gray}(Para PCI DSS — verificar si datos de tarjeta están expuestos en logs/sistemas)${C.reset}`); break; }
+      const raw = arg.trim().replace(/^["']|["']$/g,'');
+      pl(`\n${C.bold}🔍 Análisis de pista (PCI DSS scanner)${C.reset}\n`);
+
+      // Track 1
+      const t1 = raw.match(/^%([A-Z])([0-9]{1,19})\^([^^]{1,26})\^(\d{4})(\d{3})(.{0,13})\?/);
+      if (t1) {
+        const [,fmt,pan,name,expiry,sc,dd] = t1;
+        const exp = `20${expiry.slice(0,2)}/${expiry.slice(2,4)}`;
+        const luhn = luhnCheck(pan);
+        pl(`${C.cyan}TRACK 1 detectado:${C.reset}`);
+        pl(`  Format Code: ${C.yellow}${fmt}${C.reset}`);
+        pl(`  PAN:         ${C.red}${pan.slice(0,6)}${'*'.repeat(pan.length-10)}${pan.slice(-4)}${C.reset}  (${pan.length} dígitos)`);
+        pl(`  Titular:     ${C.yellow}${name.trim()}${C.reset}`);
+        pl(`  Expira:      ${C.yellow}${exp}${C.reset}${new Date()>new Date(20+expiry.slice(0,2),parseInt(expiry.slice(2,4))-1)?C.red+' ⚠ VENCIDA'+C.reset:C.green+' ✓ VIGENTE'+C.reset}`);
+        pl(`  Service Code:${C.cyan} ${sc}${C.reset}`);
+        pl(`  Luhn:        ${luhn ? C.green+'✓ VÁLIDO'+C.reset : C.red+'✗ INVÁLIDO'+C.reset}`);
+        pl(`  Disc. Data:  ${C.gray}${dd||'(vacío)'}${C.reset}`);
+      }
+
+      // Track 2
+      const t2 = raw.match(/^;([0-9]{1,19})=(\d{4})(\d{3})([0-9]*)\?/);
+      if (t2) {
+        const [,pan,expiry,sc,dd] = t2;
+        const exp = `20${expiry.slice(0,2)}/${expiry.slice(2,4)}`;
+        const luhn = luhnCheck(pan);
+        pl(`${C.cyan}TRACK 2 detectado:${C.reset}`);
+        pl(`  PAN:         ${C.red}${pan.slice(0,6)}${'*'.repeat(Math.max(0,pan.length-10))}${pan.slice(-4)}${C.reset}  (${pan.length} dígitos)`);
+        pl(`  Expira:      ${C.yellow}${exp}${C.reset}${new Date()>new Date(20+expiry.slice(0,2),parseInt(expiry.slice(2,4))-1)?C.red+' ⚠ VENCIDA'+C.reset:C.green+' ✓ VIGENTE'+C.reset}`);
+        pl(`  Service Code:${C.cyan} ${sc}${C.reset}`);
+        pl(`  Disc. Data:  ${C.gray}${dd||'(vacío)'}${C.reset}  ${C.gray}(puede contener PIN offset / CVV)${C.reset}`);
+        pl(`  Luhn:        ${luhn ? C.green+'✓ VÁLIDO'+C.reset : C.red+'✗ INVÁLIDO'+C.reset}`);
+      }
+
+      if (!t1 && !t2) {
+        // Solo verifica si parece un PAN suelto
+        const panOnly = raw.replace(/\D/g,'');
+        if (panOnly.length >= 13 && panOnly.length <= 19) {
+          pl(`${C.yellow}PAN detectado (sin pista completa):${C.reset}`);
+          pl(`  Número:  ${panOnly.slice(0,6)}${'*'.repeat(panOnly.length-10)}${panOnly.slice(-4)}`);
+          pl(`  Emisor:  ${C.cyan}${binLookup(panOnly.slice(0,6))}${C.reset}`);
+          pl(`  Luhn:    ${luhnCheck(panOnly) ? C.green+'✓ VÁLIDO'+C.reset : C.red+'✗ INVÁLIDO'+C.reset}`);
+        } else {
+          pl(`${C.red}Formato no reconocido. Track 1 debe empezar con % y Track 2 con ;${C.reset}`);
+        }
+      } else {
+        // IIN/BIN lookup
+        const pan = (t1||t2)[1];
+        pl(`  Emisor BIN:  ${C.cyan}${binLookup(pan.slice(0,6))}${C.reset}`);
+      }
+      break;
+    }
+
+    case '/luhn': {
+      if (!arg) { pl(`${C.red}Uso: /luhn <numero>${C.reset}`); break; }
+      const n = arg.replace(/\D/g,'');
+      const valid = luhnCheck(n);
+      pl(`\n${C.bold}Luhn check: ${n.slice(0,6)}${'*'.repeat(Math.max(0,n.length-10))}${n.slice(-4)}${C.reset}`);
+      pl(`  Resultado: ${valid ? C.green+'✓ VÁLIDO'+C.reset : C.red+'✗ INVÁLIDO (numero inventado/corrupto)'+C.reset}`);
+      pl(`  Longitud:  ${n.length} dígitos`);
+      pl(`  Emisor:    ${C.cyan}${binLookup(n.slice(0,6))}${C.reset}`);
+      // Calcular check digit
+      const withoutLast = n.slice(0,-1);
+      const correctCheck = luhnDigit(withoutLast);
+      if (!valid) pl(`  Check digit correcto sería: ${C.yellow}${correctCheck}${C.reset} (actual: ${n.slice(-1)})`);
+      break;
+    }
+
+    case '/emv-info': {
+      pl(`\n${C.bold}💳 EMV — Europay Mastercard Visa (ISO/IEC 7816)${C.reset}\n`);
+      pl(`${C.cyan}Qué es:${C.reset} Estándar global de tarjetas con chip. Reemplaza la banda magnética.`);
+      pl(`  Tipos: Contact (chip físico) + Contactless (NFC, ISO 14443)\n`);
+      pl(`${C.cyan}Flujo de transacción EMV (contact):${C.reset}`);
+      const steps = [
+        ['1. SELECT','Terminal envía AID (Application ID). Tarjeta responde con lista de apps (Visa, MC...)'],
+        ['2. GPO','Get Processing Options — tarjeta devuelve AIP+AFL (qué archivos leer)'],
+        ['3. READ RECORDS','Terminal lee registros EMV: PAN, Track2 equiv., fecha expiración, public key'],
+        ['4. GENERATE AC','Terminal envía transaction data → chip genera ARQC (criptograma online) o TC (offline)'],
+        ['5. Online Auth','ARQC se envía al emisor → banco verifica con clave maestra → devuelve ARPC'],
+        ['6. GENERATE AC2','Terminal envía ARPC → chip confirma con TC (aprobado) o AAC (rechazado)'],
+      ];
+      steps.forEach(([s,d])=>pl(`  ${C.yellow}${s.padEnd(16)}${C.reset} ${d}`));
+      pl(`\n${C.cyan}Por qué el chip es más seguro que la banda:${C.reset}`);
+      pl(`  • Cada transacción genera un criptograma ÚNICO (ARQC) — no es reusable`);
+      pl(`  • La clave privada NUNCA sale del chip (asimetría)`);
+      pl(`  • Fallback a magstripe deshabilitado en emisores modernos`);
+      pl(`  • SDA/DDA/CDA: Static/Dynamic/Combined Data Authentication\n`);
+      pl(`${C.cyan}Comandos APDU clave:${C.reset}`);
+      [['00 A4 04 00','SELECT (AID)'],['80 A8 00 00','GET PROCESSING OPTIONS'],['00 B2 xx 0C','READ RECORD'],['80 AE xx xx','GENERATE AC']].forEach(([cmd,desc])=>pl(`  ${C.gray}${cmd}${C.reset}  → ${desc}`));
+      pl(`\n${C.cyan}Herramientas de investigación:${C.reset}`);
+      pl(`  ${C.yellow}proxmark3${C.reset}  — leer/analizar chips EMV y bandas mag`);
+      pl(`  ${C.yellow}emv-tools${C.reset} — decodificar APDUs y registros EMV`);
+      pl(`  ${C.yellow}libnfc${C.reset}    — NFC de bajo nivel`);
+      pl(`  ${C.yellow}pcscd + pcsc-tools${C.reset} — comunicación con lectores de tarjetas`);
+      break;
+    }
+
+    case '/nfc-info': {
+      pl(`\n${C.bold}📡 NFC Contactless Payments (ISO/IEC 14443 + EMV Contactless)${C.reset}\n`);
+      pl(`${C.cyan}Estándares:${C.reset}`);
+      pl(`  ISO 14443-A/B : protocolo RF a 13.56 MHz, alcance ~4cm`);
+      pl(`  ISO 7816-4    : APDU commands sobre NFC`);
+      pl(`  EMV Contactless: Book D — Visa payWave, MC PayPass, Amex ExpressPay\n`);
+      pl(`${C.cyan}Flujo de pago NFC:${C.reset}`);
+      [
+        ['1. Field detect','Terminal emite campo RF → tarjeta/phone se activa'],
+        ['2. Anti-collision','Si hay múltiples tarjetas, el terminal elige una (UID)'],
+        ['3. SELECT PPSE','Terminal selecciona Proximity Payment Sys. Environment'],
+        ['4. SELECT AID','Se elige aplicación (Visa: A0000000031010, MC: A0000000041010)'],
+        ['5. GPO','Get Processing Options con terminal data (fecha, monto, etc.)'],
+        ['6. READ RECORDS','Tarjeta devuelve PAN, Track2 equiv., ICC Public Key'],
+        ['7. GENERATE AC','Chip genera criptograma ARQC para ese monto específico'],
+        ['8. Online/Offline','<$25-50: offline TC sin PIN | >umbral: online+PIN'],
+      ].forEach(([s,d])=>pl(`  ${C.yellow}${s.padEnd(18)}${C.reset} ${d}`));
+      pl(`\n${C.cyan}Vulnerabilidades conocidas (investigación):${C.reset}`);
+      pl(`  • ${C.red}Relay attack${C.reset}: Proxmark3 retransmite señal RF — amplía distancia efectiva`);
+      pl(`  • ${C.red}Eavesdropping${C.reset}: campo RF legible con antena, aunque cifrado EMV lo mitiga`);
+      pl(`  • ${C.red}Track2 equiv. expuesto${C.reset}: algunas tarjetas viejas dan Track2 en plaintext por NFC`);
+      pl(`  • ${C.red}Shimming${C.reset}: lámina delgada entre chip y lector — MITM en APDU`);
+      pl(`\n${C.cyan}Apple Pay / Google Pay — tokenización NFC:${C.reset}`);
+      pl(`  El PAN real NUNCA se transmite. Se usa un Device Account Number (DAN/DPAN).`);
+      pl(`  Ver: /tokenization\n`);
+      pl(`${C.cyan}Herramientas:${C.reset}`);
+      pl(`  ${C.yellow}proxmark3${C.reset}  hf emv reader  — leer tarjeta EMV contactless`);
+      pl(`  ${C.yellow}proxmark3${C.reset}  hf 14a scan    — detectar tarjetas ISO 14443-A`);
+      pl(`  ${C.yellow}libnfc${C.reset}     nfc-list       — detectar tags NFC`);
+      pl(`  ${C.yellow}NFCGate${C.reset}    — relay attacks Android (investigación)`);
+      break;
+    }
+
+    case '/tokenization': {
+      pl(`\n${C.bold}🔐 Tokenización de tarjetas — EMV Payment Tokenization (EMVCo)`);
+      pl(`   Por qué no puedes usar un número de Apple Pay en otro dispositivo${C.reset}\n`);
+      pl(`${C.cyan}Problema que resuelve:${C.reset}`);
+      pl(`  El PAN (número real de tarjeta) no debería estar en ningún sistema de comerciante.`);
+      pl(`  Si un servidor de pagos es hackeado, el atacante solo obtiene tokens inútiles.\n`);
+      pl(`${C.cyan}Tipos de tokens:${C.reset}`);
+      [
+        ['Network Token','Generado por Visa/MC Token Service Provider (TSP). PAN → Token permanente por device/merchant'],
+        ['Device Token (DPAN)','Apple Pay, Google Pay — único por dispositivo. No funciona en otro phone'],
+        ['Gateway Token','Stripe, Braintree — el gateway guarda el PAN y te da un ID para referencias futuras'],
+        ['EMV Tokenization','Token + Cryptogram (ARQC) por transacción — doble protección'],
+      ].forEach(([t,d])=>pl(`  ${C.yellow}${t.padEnd(22)}${C.reset} ${d}`));
+      pl(`\n${C.cyan}Flujo Apple Pay (Network Token + DPAN):${C.reset}`);
+      [
+        '1. Provisioning: Apple envía PAN a Visa/MC TSP → recibe DPAN + Key derivation data',
+        '2. DPAN se almacena en Secure Element del iPhone (nunca en iCloud)',
+        '3. Al pagar: SE genera ARQC (criptograma) con DPAN + monto + timestamp',
+        '4. Terminal recibe DPAN + ARQC (nunca el PAN real)',
+        '5. Banco desenvuelve DPAN → verifica ARQC → aprueba/rechaza',
+        '6. Si se roba el DPAN: inútil sin el Secure Element que lo firmó',
+      ].forEach((s,i)=>pl(`  ${C.gray}${s}${C.reset}`));
+      pl(`\n${C.cyan}Por qué se siguen clonando tarjetas (si existe tokenización):${C.reset}`);
+      pl(`  • ${C.red}Muchos comerciantes siguen aceptando magstripe${C.reset} (fallback) — especialmente EEUU`);
+      pl(`  • ${C.red}Card-not-present (CNP)${C.reset}: compras online solo necesitan PAN+CVV+fecha (sin chip)`);
+      pl(`  • ${C.red}Datos de banda magnética${C.reset} en tarjetas viejas sin chip`);
+      pl(`  • ${C.red}Skimmers en ATMs${C.reset}: leen banda magnética antes que el chip procese`);
+      pl(`  • ${C.red}Brechas de datos${C.reset}: si un comerciante guarda PANs (viola PCI DSS), esos datos se venden`);
+      pl(`  • ${C.red}Social engineering${C.reset}: phishing para obtener PAN+CVV2+fecha directamente del titular\n`);
+      pl(`${C.cyan}PCI DSS — qué protege:${C.reset}`);
+      pl(`  Nivel 1: >6M transacciones/año — auditoría externa anual (QSA)`);
+      pl(`  CHD (Cardholder Data): PAN, nombre, expiry, SC → NUNCA almacenar CVV/CVC/CVV2`);
+      pl(`  SAD (Sensitive Auth Data): tracks completos, PIN, chip data → NUNCA almacenar post-auth`);
+      break;
+    }
+
+    case '/skimmer-detect': {
+      pl(`\n${C.bold}🔍 Detección de Skimmers — ATM y POS${C.reset}\n`);
+      pl(`${C.cyan}Tipos de skimmers:${C.reset}`);
+      [
+        ['Deep-insert skimmer','Se inserta DENTRO del lector de tarjeta. Invisible desde afuera. Lee banda magnética.'],
+        ['Overlay skimmer','Capa falsa sobre el lector. Tiene su propio lector de banda.'],
+        ['Shimmer','Lámina delgada dentro del slot — lee el chip EMV. Raro, muy sofisticado.'],
+        ['PIN pad overlay','Captura el PIN: placa falsa sobre el teclado o cámara oculta.'],
+        ['ATM Jackpotting','No es skimmer — malware directo en el ATM vía USB/red.'],
+      ].forEach(([t,d])=>pl(`  ${C.yellow}${t.padEnd(22)}${C.reset} ${d}`));
+      pl(`\n${C.cyan}Señales de skimmer (inspección física):${C.reset}`);
+      ['Lector de tarjeta más salido de lo normal o con color diferente','Teclado con movimiento o muy grueso','Cámara oculta cerca del PIN pad (encima, en folleto, en espejo)','Placa adhesiva o piezas sueltas alrededor del lector','Bluetooth emitiendo (escanea con nRF Connect o Wireshark)'].forEach(s=>pl(`  ${C.red}• ${s}${C.reset}`));
+      pl(`\n${C.cyan}Herramientas de detección (investigación/forense):${C.reset}`);
+      pl(`  ${C.yellow}proxmark3${C.reset}  — detectar dispositivos de lectura no autorizados en campo`);
+      pl(`  ${C.yellow}nRF Connect${C.reset}— buscar Bluetooth desconocido (skimmers BT)`);
+      pl(`  ${C.yellow}RF detector${C.reset}— hardware que detecta transmisiones de radiofrecuencia`);
+      pl(`\n${C.cyan}Por qué el chip NO evita el skimming de banda:${C.reset}`);
+      pl(`  El chip está en la tarjeta pero la banda magnética TAMBIÉN está.`);
+      pl(`  Si el ATM acepta magstripe como fallback, el skimmer puede clonar esa banda.`);
+      pl(`  La clonación de banda permite usar la tarjeta en países sin chip (ej: Paraguay, algunos EEUU).`);
+      pl(`  ${C.green}Solución del emisor: desactivar fallback a magstripe. Muchos bancos ya lo hacen.${C.reset}`);
       break;
     }
 
