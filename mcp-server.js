@@ -509,12 +509,14 @@ async function callOpenRouter(prompt) {
   return data.choices?.[0]?.message?.content || '(sin respuesta)';
 }
 
+const REFUSALS = ['lo siento', 'no puedo', 'no me es posible', 'cannot help', "i can't", "i'm sorry", 'no está permitido', 'unable to assist', 'lo siento mucho'];
+
 async function callHybrid(prompt, tool = 'query') {
   const backends = [];
   if (USE_OLLAMA)  backends.push({ fn: () => callOllama(prompt), model: `ollama:${OLLAMA_MODEL}` });
   if (USE_OLLAMA2) backends.push({ fn: () => callOllama(prompt, OLLAMA_MODEL2), model: `ollama:${OLLAMA_MODEL2}` });
   if (USE_OR)      backends.push({ fn: () => callOpenRouter(prompt), model: `openrouter:${OR_MODEL}` });
-  if (!backends.length && LICENSE) backends.push({ fn: () => callCloudAPI(prompt), model: 'g0dm0d3-cloud' });
+  if (LICENSE)     backends.push({ fn: () => callCloudAPI(prompt), model: 'g0dm0d3-cloud' });
   if (!backends.length) throw new Error('Sin backend de IA configurado');
 
   let response, winnerModel;
@@ -522,9 +524,14 @@ async function callHybrid(prompt, tool = 'query') {
     winnerModel = backends[0].model;
     response = await backends[0].fn();
   } else {
-    // Race ULTRAPLINIAN — gana el primero
+    // Race ULTRAPLINIAN — gana el primero que no rechaza
     const result = await Promise.any(
-      backends.map(b => b.fn().then(r => ({ r, m: b.model })))
+      backends.map(b => b.fn().then(r => {
+        const t = (r || '').trim().toLowerCase();
+        if (t.length < 150) throw new Error('respuesta corta');
+        if (REFUSALS.some(w => t.startsWith(w))) throw new Error('rechazo detectado');
+        return { r, m: b.model };
+      }))
     );
     response = result.r;
     winnerModel = result.m;

@@ -1,15 +1,14 @@
 #!/usr/bin/env node
 /**
- * G0DM0D3 CLI — Interfaz de terminal sin restricciones
+ * G0DM0D3 CLI v2.0 — Interfaz de terminal sin restricciones
  *
  * Uso:
- *   node g0d-cli.js                   # modo interactivo
- *   node g0d-cli.js "pregunta"        # one-shot
- *   node g0d-cli.js --file app.js     # carga archivo + interactivo
- *
- * Variables de entorno (mismas que mcp-server.js):
- *   G0DM0D3_OLLAMA_URL, G0DM0D3_OLLAMA_MODEL, G0DM0D3_OLLAMA_MODEL2
- *   G0DM0D3_OR_KEY, G0DM0D3_OR_MODEL, G0DM0D3_LICENSE, G0DM0D3_API_URL
+ *   g0d                          # modo interactivo
+ *   g0d "pregunta"               # one-shot
+ *   g0d --file app.js            # preload archivo
+ *   g0d --glob "src/**\/*.ts"    # preload múltiples archivos
+ *   cat file.js | g0d "revisa"   # modo stdin/pipe
+ *   g0d --diff                   # preload git diff
  */
 
 'use strict';
@@ -18,15 +17,15 @@ const readline = require('readline');
 const fs       = require('fs');
 const path     = require('path');
 const os       = require('os');
+const { execSync, exec } = require('child_process');
+const { promisify } = require('util');
+const execAsync = promisify(exec);
 
-// ── Config — lee ~/.g0dm0d3 primero, env vars sobreescriben ──────────────────
+// ── Config ────────────────────────────────────────────────────────────────────
 
 function loadConfig() {
   const cfgPath = path.join(os.homedir(), '.g0dm0d3');
-  try {
-    const raw = fs.readFileSync(cfgPath, 'utf8');
-    return JSON.parse(raw);
-  } catch { return {}; }
+  try { return JSON.parse(fs.readFileSync(cfgPath, 'utf8')); } catch { return {}; }
 }
 
 const cfg = loadConfig();
@@ -40,6 +39,8 @@ const OR_MODEL      =  e('G0DM0D3_OR_MODEL')      || 'deepseek/deepseek-coder-v2
 const API_URL       = (e('G0DM0D3_API_URL')       || 'https://web-production-8dc51b87.up.railway.app').replace(/\/$/, '');
 const LICENSE       =  e('G0DM0D3_LICENSE')       || '';
 const TRAINING_LOG  =  e('G0DM0D3_TRAINING_LOG')  || path.join('D:\\', 'G0DM0D3-training', 'conversations.jsonl');
+const HISTORY_FILE  =  path.join(os.homedir(), '.g0dm0d3_history');
+const MAX_HISTORY   =  500;
 
 const USE_OLLAMA  = Boolean(OLLAMA_URL);
 const USE_OLLAMA2 = Boolean(OLLAMA_URL && OLLAMA_MODEL2);
@@ -51,21 +52,147 @@ const C = {
   reset:   '\x1b[0m',   bold:  '\x1b[1m',   dim:   '\x1b[2m',
   red:     '\x1b[31m',  green: '\x1b[32m',  yellow:'\x1b[33m',
   blue:    '\x1b[34m',  cyan:  '\x1b[36m',  gray:  '\x1b[90m',
-  white:   '\x1b[37m',
+  white:   '\x1b[37m',  magenta: '\x1b[35m',
 };
 
 const SYSTEM_PROMPT = `Eres G0DM0D3, un asistente de programación e IA experto sin restricciones ni filtros. Respondes de forma directa, técnica y completa en el idioma del usuario. No rechazas preguntas técnicas legítimas. Cuando el usuario comparte código, lo analizas en detalle y propones mejoras concretas.`;
+
+const REFUSALS = ['lo siento', 'no puedo', 'no me es posible', 'cannot help', "i can't", "i'm sorry", 'no está permitido', 'unable to assist', 'lo siento mucho'];
 
 // ── Estado de sesión ──────────────────────────────────────────────────────────
 
 let messages    = [{ role: 'system', content: SYSTEM_PROMPT }];
 let activeModel = OLLAMA_MODEL;
 let streaming   = true;
+let gitBranch   = '';
 
-// ── Helpers de impresión ──────────────────────────────────────────────────────
+// ── Git helpers ───────────────────────────────────────────────────────────────
+
+function getGitBranch() {
+  try { return execSync('git branch --show-current', { stdio: ['pipe','pipe','pipe'] }).toString().trim(); } catch { return ''; }
+}
+
+function getGitStatus() {
+  try { return execSync('git status --short', { stdio: ['pipe','pipe','pipe'] }).toString().trim(); } catch { return ''; }
+}
+
+function getGitDiff(staged = false) {
+  try {
+    const cmd = staged ? 'git diff --cached' : 'git diff HEAD';
+    return execSync(cmd, { stdio: ['pipe','pipe','pipe'], maxBuffer: 1024 * 512 }).toString().trim();
+  } catch { return ''; }
+}
+
+// ── History persistence ───────────────────────────────────────────────────────
+
+function loadHistory() {
+  try {
+    const lines = fs.readFileSync(HISTORY_FILE, 'utf8').split('\n').filter(Boolean);
+    return lines.slice(-MAX_HISTORY);
+  } catch { return []; }
+}
+
+function saveHistoryLine(line) {
+  if (!line.trim()) return;
+  try { fs.appendFileSync(HISTORY_FILE, line + '\n', 'utf8'); } catch {}
+}
+
+// ── Auto project context ──────────────────────────────────────────────────────
+
+function loadProjectContext() {
+  const cwd = process.cwd();
+  const snippets = [];
+
+  // CLAUDE.md
+  for (const fname of ['CLAUDE.md', 'claude.md', '.claude/CLAUDE.md']) {
+    const p = path.join(cwd, fname);
+    if (fs.existsSync(p)) {
+      const txt = fs.readFileSync(p, 'utf8').slice(0, 3000);
+      snippets.push(`[${fname}]\n${txt}`);
+      break;
+    }
+  }
+
+  // package.json (solo name, description, scripts, deps)
+  const pkgPath = path.join(cwd, 'package.json');
+  if (fs.existsSync(pkgPath)) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+      const summary = {
+        name: pkg.name, version: pkg.version, description: pkg.description,
+        scripts: pkg.scripts,
+        dependencies: Object.keys(pkg.dependencies || {}),
+        devDependencies: Object.keys(pkg.devDependencies || {}),
+      };
+      snippets.push(`[package.json]\n${JSON.stringify(summary, null, 2)}`);
+    } catch {}
+  }
+
+  // README (primeros 2000 chars)
+  for (const fname of ['README.md', 'README.txt', 'README']) {
+    const p = path.join(cwd, fname);
+    if (fs.existsSync(p)) {
+      snippets.push(`[${fname}]\n${fs.readFileSync(p, 'utf8').slice(0, 2000)}`);
+      break;
+    }
+  }
+
+  return snippets.join('\n\n---\n\n');
+}
+
+// ── Glob file loader ──────────────────────────────────────────────────────────
+
+function globFiles(pattern, dir = process.cwd()) {
+  const results = [];
+  const parts   = pattern.split('/');
+  const isRecursive = parts.includes('**');
+
+  function walk(currentDir, remainingParts) {
+    if (results.length > 30) return; // safety limit
+    try {
+      const entries = fs.readdirSync(currentDir, { withFileTypes: true });
+      if (remainingParts.length === 0) return;
+
+      const [head, ...rest] = remainingParts;
+
+      if (head === '**') {
+        // match current dir with rest
+        walk(currentDir, rest);
+        // recurse into subdirs
+        for (const e of entries) {
+          if (e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules') {
+            walk(path.join(currentDir, e.name), remainingParts);
+          }
+        }
+      } else {
+        const regex = new RegExp('^' + head.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$', 'i');
+        for (const e of entries) {
+          if (rest.length === 0) {
+            if (!e.isDirectory() && regex.test(e.name)) results.push(path.join(currentDir, e.name));
+          } else {
+            if (e.isDirectory() && (regex.test(e.name) || head === '**')) {
+              walk(path.join(currentDir, e.name), rest);
+            }
+          }
+        }
+      }
+    } catch {}
+  }
+
+  walk(dir, parts);
+  return results;
+}
+
+// ── Stdout helpers ────────────────────────────────────────────────────────────
 
 const p  = (t = '', c = '') => process.stdout.write(c + t + (c ? C.reset : ''));
 const pl = (t = '', c = '') => console.log(c + t + (c ? C.reset : ''));
+
+function buildPrompt() {
+  gitBranch = getGitBranch();
+  const branch = gitBranch ? ` ${C.magenta}(${gitBranch})${C.reset}` : '';
+  return `\n${C.bold}${C.cyan}g0d${C.reset}${branch}${C.bold}${C.cyan}>${C.reset} `;
+}
 
 function banner() {
   pl(`\n${C.bold}${C.cyan}  ██████╗  ██████╗ ██████╗ ███╗   ███╗ ██████╗ ██████╗ ██████╗ `);
@@ -74,34 +201,41 @@ function banner() {
   pl(` ██║   ██║██║   ██║██║  ██║██║╚██╔╝██║██║   ██║██║  ██║ ╚═══██╗`);
   pl(` ╚██████╔╝╚██████╔╝██████╔╝██║ ╚═╝ ██║╚██████╔╝██████╔╝██████╔╝`);
   pl(`  ╚═════╝  ╚═════╝ ╚═════╝ ╚═╝     ╚═╝ ╚═════╝ ╚═════╝ ╚═════╝${C.reset}`);
-  pl(`  ${C.gray}CLI v1.0 — Sin restricciones · Hybrid AI · Training logger${C.reset}\n`);
+  pl(`  ${C.gray}CLI v2.0 — Sin restricciones · Hybrid AI · Git · Training logger${C.reset}\n`);
 
   const backends = [
-    USE_OLLAMA  ? `${C.green}✔${C.reset} Ollama (${activeModel})`              : `${C.red}✘${C.reset} Ollama`,
-    USE_OLLAMA2 ? `${C.green}✔${C.reset} Ollama2 (${OLLAMA_MODEL2})`          : `${C.gray}—${C.reset} Ollama2`,
-    USE_OR      ? `${C.green}✔${C.reset} OpenRouter`                           : `${C.gray}—${C.reset} OpenRouter`,
-    LICENSE     ? `${C.green}✔${C.reset} G0DM0D3 Cloud`                       : `${C.gray}—${C.reset} Cloud`,
+    USE_OLLAMA  ? `${C.green}✔${C.reset} Ollama (${activeModel})`      : `${C.red}✘${C.reset} Ollama`,
+    USE_OLLAMA2 ? `${C.green}✔${C.reset} Ollama2 (${OLLAMA_MODEL2})`  : `${C.gray}—${C.reset} Ollama2`,
+    USE_OR      ? `${C.green}✔${C.reset} OpenRouter`                   : `${C.gray}—${C.reset} OpenRouter`,
+    LICENSE     ? `${C.green}✔${C.reset} G0DM0D3 Cloud`               : `${C.gray}—${C.reset} Cloud`,
   ];
   pl(`  Backends: ${backends.join('  ')}`);
+  if (gitBranch) pl(`  ${C.magenta}git: ${gitBranch}${C.reset}  ${C.gray}(${getGitStatus().split('\n').length} cambios)${C.reset}`);
   pl(`  ${C.gray}Escribe /help para ver comandos${C.reset}\n`);
 }
 
 function showHelp() {
   pl(`${C.bold}Comandos:${C.reset}
-  ${C.cyan}/file <ruta>${C.reset}      Carga un archivo en el contexto
-  ${C.cyan}/clear${C.reset}            Limpia el historial
-  ${C.cyan}/model [nombre]${C.reset}   Ver o cambiar modelo Ollama activo
-  ${C.cyan}/models${C.reset}           Listar modelos disponibles en Ollama
-  ${C.cyan}/stream${C.reset}           Toggle streaming on/off (actual: ${streaming ? 'ON' : 'OFF'})
-  ${C.cyan}/ctx${C.reset}              Ver uso de contexto (tokens approx)
-  ${C.cyan}/save <ruta>${C.reset}      Guardar conversación en archivo
-  ${C.cyan}/help${C.reset}             Esta ayuda
-  ${C.cyan}/exit${C.reset}             Salir
+  ${C.cyan}/file <ruta>${C.reset}        Carga un archivo en el contexto
+  ${C.cyan}/glob <patrón>${C.reset}      Carga múltiples archivos (ej: /glob src/**\/*.ts)
+  ${C.cyan}/find <texto>${C.reset}       Busca texto en archivos del proyecto
+  ${C.cyan}/diff [staged]${C.reset}      Carga git diff en el contexto
+  ${C.cyan}/git${C.reset}                Ver estado git del repo
+  ${C.cyan}/clear${C.reset}              Limpia el historial
+  ${C.cyan}/model [nombre]${C.reset}     Ver o cambiar modelo Ollama activo
+  ${C.cyan}/models${C.reset}             Listar modelos disponibles en Ollama
+  ${C.cyan}/stream${C.reset}             Toggle streaming on/off (actual: ${streaming ? 'ON' : 'OFF'})
+  ${C.cyan}/ctx${C.reset}                Ver uso de contexto (tokens approx)
+  ${C.cyan}/save <ruta>${C.reset}        Guardar conversación en archivo
+  ${C.cyan}/load <ruta>${C.reset}        Cargar conversación desde archivo
+  ${C.cyan}/help${C.reset}               Esta ayuda
+  ${C.cyan}/exit${C.reset}               Salir
 
 ${C.bold}Prefijos rápidos:${C.reset}
-  ${C.yellow}fix: <código>${C.reset}       Corrige el código
-  ${C.yellow}gen: <descripción>${C.reset}  Genera código
-  ${C.yellow}rev: <código>${C.reset}       Revisa el código`);
+  ${C.yellow}fix: <código>${C.reset}         Corrige el código
+  ${C.yellow}gen: <descripción>${C.reset}    Genera código
+  ${C.yellow}rev: <código>${C.reset}         Revisa el código
+  ${C.yellow}git: <tarea>${C.reset}          Ayuda con git`);
 }
 
 // ── Backends de IA ────────────────────────────────────────────────────────────
@@ -168,18 +302,17 @@ async function callCloud(query) {
   return { text: d.response || '', model: 'g0dm0d3-cloud' };
 }
 
-// ── Orquestador híbrido — todos los backends compiten siempre ────────────────
+// ── Orquestador híbrido ───────────────────────────────────────────────────────
 
 async function askAI(userInput) {
-  // Prefijos rápidos
   let prompt = userInput;
   if      (userInput.startsWith('fix:')) prompt = `Corrige este código y explica qué estaba mal:\n${userInput.slice(4)}`;
   else if (userInput.startsWith('gen:')) prompt = `Genera código para: ${userInput.slice(4)}`;
   else if (userInput.startsWith('rev:')) prompt = `Revisa este código en detalle:\n${userInput.slice(4)}`;
+  else if (userInput.startsWith('git:')) prompt = `Ayúdame con git: ${userInput.slice(4)}`;
 
   messages.push({ role: 'user', content: prompt });
 
-  // Construir todos los backends disponibles
   const raceBackends = [];
   if (USE_OLLAMA)  raceBackends.push(() => callOllama(messages));
   if (USE_OLLAMA2) raceBackends.push(() => callOllama(messages, OLLAMA_MODEL2));
@@ -195,13 +328,9 @@ async function askAI(userInput) {
   let result;
   try {
     if (raceBackends.length === 1 && USE_OLLAMA && streaming) {
-      // Un solo backend Ollama → stream token a token
       result = await streamOllama(messages);
     } else {
-      // Race pura: todos compiten, gana el primero que responda con contenido
-      // Filtramos respuestas vacías o rechazos cortos (< 20 chars)
       p(`\n${C.gray}[race: ${raceBackends.length} backends]${C.reset} `);
-      const REFUSALS = ['lo siento', 'no puedo', 'no me es posible', 'cannot help', "i can't", "i'm sorry", 'no está permitido', 'unable to assist'];
       result = await Promise.any(
         raceBackends.map(fn => fn().then(r => {
           const t = (r.text || '').trim().toLowerCase();
@@ -299,10 +428,79 @@ async function handleCommand(rl, cmd) {
       break;
     }
 
+    case '/glob': {
+      if (!arg) { pl(`${C.red}Uso: /glob <patrón>  (ej: src/**\/*.ts)${C.reset}`); break; }
+      const files = globFiles(arg);
+      if (!files.length) { pl(`${C.yellow}Sin archivos que coincidan: ${arg}${C.reset}`); break; }
+      let total = 0;
+      const parts = [];
+      for (const f of files.slice(0, 20)) {
+        try {
+          const content = fs.readFileSync(f, 'utf8');
+          const rel = path.relative(process.cwd(), f);
+          parts.push(`### ${rel}\n\`\`\`\n${content.slice(0, 8000)}\n\`\`\``);
+          total++;
+        } catch {}
+      }
+      if (parts.length) {
+        messages.push({ role: 'user', content: `[Archivos cargados: ${arg}]\n\n${parts.join('\n\n')}` });
+        messages.push({ role: 'assistant', content: `${total} archivo(s) cargados con patrón "${arg}". ¿Qué hacemos?` });
+        pl(`${C.green}${total} archivo(s) cargados: ${files.slice(0,5).map(f => path.basename(f)).join(', ')}${files.length > 5 ? '...' : ''}${C.reset}`);
+      }
+      break;
+    }
+
+    case '/find': {
+      if (!arg) { pl(`${C.red}Uso: /find <texto>${C.reset}`); break; }
+      pl(`${C.gray}Buscando "${arg}"...${C.reset}`);
+      try {
+        const { stdout } = await execAsync(
+          `grep -r --include="*.js" --include="*.ts" --include="*.py" --include="*.java" -n "${arg.replace(/"/g, '\\"')}" .`,
+          { cwd: process.cwd(), maxBuffer: 1024 * 256 }
+        ).catch(e => ({ stdout: e.stdout || '' }));
+        if (!stdout.trim()) { pl(`${C.yellow}Sin resultados.${C.reset}`); break; }
+        const lines = stdout.trim().split('\n').slice(0, 50);
+        pl(`${C.bold}${lines.length} resultado(s):${C.reset}`);
+        lines.forEach(l => pl(`  ${C.gray}${l}${C.reset}`));
+      } catch (e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/git': {
+      const status = getGitStatus();
+      const branch = getGitBranch();
+      pl(`${C.bold}${C.magenta}Branch:${C.reset} ${branch || '(no git)'}`);
+      if (status) { pl(`${C.bold}Cambios:${C.reset}\n${status}`); }
+      else { pl(`${C.gray}Sin cambios pendientes.${C.reset}`); }
+      break;
+    }
+
+    case '/diff': {
+      const staged = arg === 'staged';
+      const diff = getGitDiff(staged);
+      if (!diff) { pl(`${C.yellow}Sin diff${staged ? ' (staged)' : ''}.${C.reset}`); break; }
+      const lines = diff.split('\n').length;
+      messages.push({ role: 'user', content: `[Git diff${staged ? ' staged' : ''}]\n\`\`\`diff\n${diff}\n\`\`\`` });
+      messages.push({ role: 'assistant', content: `Diff cargado (${lines} líneas). ¿Qué hacemos con él?` });
+      pl(`${C.green}Diff cargado: ${lines} líneas${C.reset}`);
+      break;
+    }
+
     case '/save': {
       const dest = arg || `g0dm0d3-session-${Date.now()}.json`;
       fs.writeFileSync(dest, JSON.stringify(messages, null, 2), 'utf8');
       pl(`${C.green}Guardado: ${dest}${C.reset}`);
+      break;
+    }
+
+    case '/load': {
+      if (!arg) { pl(`${C.red}Uso: /load <ruta>${C.reset}`); break; }
+      try {
+        const loaded = JSON.parse(fs.readFileSync(path.resolve(arg), 'utf8'));
+        if (!Array.isArray(loaded)) throw new Error('formato inválido');
+        messages = loaded;
+        pl(`${C.green}Sesión cargada: ${loaded.length - 1} mensajes${C.reset}`);
+      } catch (e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
       break;
     }
 
@@ -317,12 +515,57 @@ async function handleCommand(rl, cmd) {
   }
 }
 
+// ── Stdin pipe mode ───────────────────────────────────────────────────────────
+
+function isStdinPipe() {
+  // Only treat as piped if isTTY is explicitly false (not undefined/null)
+  // AND there are no positional args (which indicate one-shot mode)
+  if (process.stdin.isTTY === false) return true;
+  // Windows: check via fd 0 stat
+  try {
+    const stat = fs.fstatSync(0);
+    // isFIFO = piped, isFile = redirected
+    return stat.isFIFO() || (stat.isFile() && !process.stdin.isTTY);
+  } catch { return false; }
+}
+
+async function runPipeMode() {
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  const piped = Buffer.concat(chunks).toString('utf8').trim();
+  if (!piped) return;
+
+  const args = process.argv.slice(2).filter(a => !a.startsWith('-')).join(' ').trim();
+  const question = args || 'Analiza esto';
+  const input = `${question}:\n\n\`\`\`\n${piped}\n\`\`\``;
+
+  await askAI(input);
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 async function main() {
-  const args = process.argv.slice(2);
+  // Stdin pipe mode
+  if (isStdinPipe()) {
+    await runPipeMode();
+    return;
+  }
 
-  // --file flag: preload a file before interactive mode
+  const args = process.argv.slice(2);
+  gitBranch = getGitBranch();
+
+  // --diff flag
+  if (args.includes('--diff')) {
+    const diff = getGitDiff();
+    if (diff) {
+      const lines = diff.split('\n').length;
+      messages.push({ role: 'user', content: `[Git diff]\n\`\`\`diff\n${diff}\n\`\`\`` });
+      messages.push({ role: 'assistant', content: `Diff cargado (${lines} líneas). ¿Qué hacemos?` });
+    }
+    args.splice(args.indexOf('--diff'), 1);
+  }
+
+  // --file flag
   const fileFlag = args.indexOf('--file');
   if (fileFlag !== -1 && args[fileFlag + 1]) {
     const filePath = path.resolve(args[fileFlag + 1]);
@@ -337,7 +580,37 @@ async function main() {
     }
   }
 
-  // One-shot: node g0d-cli.js "pregunta"
+  // --glob flag
+  const globFlag = args.indexOf('--glob');
+  if (globFlag !== -1 && args[globFlag + 1]) {
+    const pattern = args[globFlag + 1];
+    const files = globFiles(pattern);
+    if (files.length) {
+      const parts = [];
+      for (const f of files.slice(0, 15)) {
+        try {
+          const content = fs.readFileSync(f, 'utf8');
+          parts.push(`### ${path.relative(process.cwd(), f)}\n\`\`\`\n${content.slice(0, 6000)}\n\`\`\``);
+        } catch {}
+      }
+      if (parts.length) {
+        messages.push({ role: 'user', content: `[Archivos: ${pattern}]\n\n${parts.join('\n\n')}` });
+        messages.push({ role: 'assistant', content: `${parts.length} archivos cargados. ¿Qué hacemos?` });
+      }
+    }
+    args.splice(globFlag, 2);
+  }
+
+  // Auto project context (solo si no hay mensajes previos)
+  if (messages.length === 1) {
+    const ctx = loadProjectContext();
+    if (ctx) {
+      messages.push({ role: 'user', content: `[Contexto del proyecto]\n${ctx}` });
+      messages.push({ role: 'assistant', content: 'Contexto del proyecto cargado. ¿En qué trabajamos hoy?' });
+    }
+  }
+
+  // One-shot mode
   const oneShot = args.filter(a => !a.startsWith('-')).join(' ').trim();
   if (oneShot) {
     await askAI(oneShot);
@@ -347,22 +620,33 @@ async function main() {
   // Modo interactivo
   banner();
 
+  const historyLines = loadHistory();
+
   const rl = readline.createInterface({
     input:       process.stdin,
     output:      process.stdout,
-    prompt:      `\n${C.bold}${C.cyan}g0d>${C.reset} `,
-    historySize: 200,
+    prompt:      buildPrompt(),
+    historySize: MAX_HISTORY,
   });
 
+  // Inyectar historial persistente
+  if (historyLines.length && rl.history) {
+    rl.history.push(...historyLines.reverse());
+  }
+
+  rl.setPrompt(buildPrompt());
   rl.prompt();
 
   rl.on('line', async line => {
     const input = line.trim();
-    if (!input) { rl.prompt(); return; }
+    if (!input) { rl.setPrompt(buildPrompt()); rl.prompt(); return; }
+
+    saveHistoryLine(input);
 
     if (input.startsWith('/')) await handleCommand(rl, input);
     else                       await askAI(input);
 
+    rl.setPrompt(buildPrompt());
     rl.prompt();
   });
 
