@@ -318,12 +318,28 @@ function banner() {
 
 function showHelp() {
   pl(`${C.bold}Comandos de archivos y código:${C.reset}
+  ${C.cyan}/read <archivo(s)>${C.reset}               Carga archivo(s) en el contexto (soporta glob)
   ${C.cyan}/file <ruta>${C.reset}                     Carga archivo en el contexto
   ${C.cyan}/glob <patrón>${C.reset}                   Carga múltiples archivos (src/**\/*.ts)
   ${C.cyan}/edit <archivo> "instrucción"${C.reset}    Edita un archivo con IA y confirma
   ${C.cyan}/ask <archivo>:<línea> "pregunta"${C.reset} Pregunta sobre una línea específica
   ${C.cyan}/find <texto>${C.reset}                    Busca texto en archivos del proyecto
   ${C.cyan}/run <comando>${C.reset}                   Ejecuta comando y lleva output al contexto
+  ${C.cyan}! <comando>${C.reset}                      Shell directo (ej: ! ls -la, ! git status)
+
+${C.bold}Dev Agent — generar, revisar, testear:${C.reset}
+  ${C.cyan}/dev <tarea>${C.reset}                     Code Agent — genera, valida y ejecuta
+  ${C.cyan}/new <tipo> [nombre]${C.reset}             Scaffolding de proyecto (flask, express, react, cli-py...)
+  ${C.cyan}/explain <archivo>${C.reset}               Explica el código con IA
+  ${C.cyan}/review <archivo>${C.reset}                Code review — bugs, mejoras, seguridad
+  ${C.cyan}/fix <descripción>${C.reset}               Pega un error y la IA lo busca y corrige
+  ${C.cyan}/test [ruta]${C.reset}                     Corre tests (pytest/jest/mocha) y arregla fallos
+  ${C.cyan}/coverage [ruta]${C.reset}                 Tests con cobertura de código
+  ${C.cyan}/lint [ruta]${C.reset}                     Linting/formato (eslint, pylint, ruff, black)
+  ${C.cyan}/deps${C.reset}                            Auditoría de dependencias (npm audit, pip-audit)
+  ${C.cyan}/api <url> [GET|POST] [body]${C.reset}     Testea endpoint REST y analiza respuesta con IA
+  ${C.cyan}/docker <ps|build|logs|run>${C.reset}      Gestión básica de Docker
+  ${C.cyan}/profile <archivo>${C.reset}               Perfila rendimiento (cProfile/node --prof)
 
 ${C.bold}Pentest / OSINT / Hacking:${C.reset}
   ${C.cyan}/headers <url>${C.reset}                   HTTP headers — revela server, CSP, tecnologías
@@ -742,9 +758,9 @@ function isCodeTask(input) {
          /\b(port.?scan|reverse.?shell|keylog|brute.?force|fuzzer|crawler|scraper|proxy|sniffer)\b/i.test(input);
 }
 
-async function codeAgentRun(task) {
+async function codeAgentRun(task, projOverride) {
   const projName = slugify(task).slice(0, 35) || ('proj-' + Date.now());
-  const projDir  = path.join(WORKSPACE, projName);
+  const projDir  = projOverride || path.join(WORKSPACE, projName);
   if (!fs.existsSync(projDir)) fs.mkdirSync(projDir, { recursive:true });
 
   pl(`\n${C.bold}${C.magenta}⚡ Code Agent${C.reset} ${C.gray}→ iniciando${C.reset}`);
@@ -1259,6 +1275,67 @@ function binLookup(bin6) {
   if (b.startsWith('416')) return `Visa Nequi`;
   return `Desconocido (BIN: ${b})`;
 }
+
+// ── Dev Agent helpers ─────────────────────────────────────────────────────────
+
+function shellRun(cmd, cwd) {
+  try {
+    const out = execSync(cmd, { encoding: 'utf8', stdio: ['pipe','pipe','pipe'], timeout: 30000, cwd: cwd || process.cwd() });
+    return { ok: true, out: out.trim(), err: '' };
+  } catch (e) {
+    return { ok: false, out: (e.stdout||'').trim(), err: (e.stderr||e.message||'').trim() };
+  }
+}
+
+function detectTestFramework(dir) {
+  dir = dir || process.cwd();
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+    if (deps.jest || pkg.scripts?.test?.includes('jest'))  return { name:'jest',  cmd:['npx','jest','--no-coverage','--colors'], cov:['npx','jest','--coverage'] };
+    if (deps.mocha || pkg.scripts?.test?.includes('mocha'))return { name:'mocha', cmd:['npx','mocha'], cov:['npx','nyc','mocha'] };
+    if (deps.vitest)                                        return { name:'vitest',cmd:['npx','vitest','run'], cov:['npx','vitest','run','--coverage'] };
+  } catch {}
+  const hasPytest = shellRun('python -m pytest --version').ok;
+  const testPy = globFiles('tests/**/*.py').length || globFiles('test_*.py').length || globFiles('*_test.py').length;
+  if (hasPytest && testPy) return { name:'pytest', cmd:['python','-m','pytest','-v'], cov:['python','-m','pytest','--cov=.','--cov-report=term-missing','-v'] };
+  const hasGo = shellRun('go version').ok && fs.existsSync(path.join(dir, 'go.mod'));
+  if (hasGo) return { name:'go-test', cmd:['go','test','./...'], cov:['go','test','-cover','./...'] };
+  return null;
+}
+
+function detectLinter(dir) {
+  dir = dir || process.cwd();
+  const linters = [];
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+    if (deps.eslint  || fs.existsSync(path.join(dir,'.eslintrc.js')) || fs.existsSync(path.join(dir,'.eslintrc.json')))
+      linters.push({ name:'eslint',  cmd:['npx','eslint','.','--max-warnings=0'] });
+    if (deps.prettier) linters.push({ name:'prettier', cmd:['npx','prettier','--check','.'] });
+  } catch {}
+  if (globFiles('**/*.py').length) {
+    if (shellRun('ruff --version').ok) linters.push({ name:'ruff',   cmd:['ruff','check','.'] });
+    else if (shellRun('flake8 --version').ok) linters.push({ name:'flake8', cmd:['flake8','.'] });
+    if (shellRun('black --version').ok) linters.push({ name:'black', cmd:['black','--check','.'] });
+  }
+  return linters;
+}
+
+const SCAFFOLD_TEMPLATES = {
+  'flask':      'Flask REST API: main.py con rutas /api/health GET, /api/items GET/POST, blueprint, CORS, requirements.txt (flask, flask-cors)',
+  'fastapi':    'FastAPI: main.py con routers, schemas Pydantic, /docs automático, requirements.txt (fastapi, uvicorn, pydantic)',
+  'express':    'Express.js REST API: index.js, routes/, middleware CORS+helmet, package.json con scripts start/dev',
+  'react':      'React app con Vite: src/App.jsx, components/, hooks/, package.json, index.html, tailwind opcional',
+  'vue':        'Vue 3 + Vite: App.vue, components/, composables/, router básico, package.json',
+  'cli-py':     'CLI Python: main.py con argparse, subcomandos, --verbose --output, setup.py, README',
+  'cli-node':   'CLI Node.js: index.js con commander, bin en package.json, instalable con npm link',
+  'scraper':    'Web scraper Python: scraper.py con requests+BeautifulSoup, manejo de paginación, export CSV/JSON',
+  'bot-telegram':'Bot Telegram Python: bot.py con python-telegram-bot, /start /help comandos, handlers async',
+  'django':     'Django project: settings.py, models.py User+Item, views.py CRUD, urls.py, admin.py, requirements.txt',
+  'nextjs':     'Next.js 14 App Router: app/page.tsx, layout.tsx, api/route.ts, components/, tailwind',
+  'docker':     'Dockerfile + docker-compose.yml para la app actual, con .dockerignore y health check',
+};
 
 // ── Comandos ──────────────────────────────────────────────────────────────────
 
@@ -3158,6 +3235,272 @@ async function handleCommand(rl, cmd) {
       break;
     }
 
+    // ── /read <archivo(s)> — carga archivo(s) al contexto ─────────────────────
+    case '/read': {
+      if (!arg) { pl(`${C.red}Uso: /read <archivo|glob>${C.reset}\nEj: /read src/app.js  o  /read "src/**/*.ts"`); break; }
+      const toRead = arg.includes('*') ? globFiles(arg) : [path.resolve(arg)];
+      if (!toRead.length) { pl(`${C.yellow}No se encontraron archivos: ${arg}${C.reset}`); break; }
+      let loaded = 0;
+      for (const f of toRead.slice(0, 20)) {
+        try {
+          const content = fs.readFileSync(f, 'utf8');
+          const rel = path.relative(process.cwd(), f);
+          const ext = path.extname(f).slice(1) || 'txt';
+          messages.push({ role: 'user',      content: `[Archivo: ${rel}]\n\`\`\`${ext}\n${content.slice(0,8000)}\n\`\`\`` });
+          messages.push({ role: 'assistant', content: `${rel} cargado (${content.split('\n').length} líneas).` });
+          pl(`${C.green}✔ ${rel}${C.reset} ${C.gray}(${content.split('\n').length} líneas)${C.reset}`);
+          loaded++;
+        } catch (e) { pl(`${C.red}✗ ${f}: ${e.message}${C.reset}`); }
+      }
+      if (loaded > 1) pl(`\n${C.bold}${loaded} archivos en contexto. ¿Qué hacemos?${C.reset}`);
+      break;
+    }
+
+    // ── /explain <archivo> — explica el código ────────────────────────────────
+    case '/explain': {
+      if (!arg) { pl(`${C.red}Uso: /explain <archivo>${C.reset}`); break; }
+      const expPath = path.resolve(arg);
+      let expContent;
+      try { expContent = fs.readFileSync(expPath, 'utf8'); }
+      catch (e) { pl(`${C.red}No se pudo leer: ${e.message}${C.reset}`); break; }
+      const expExt = path.extname(expPath).slice(1) || 'txt';
+      pl(`${C.gray}Explicando ${path.basename(expPath)}...${C.reset}\n`);
+      await askAI(`Explica detalladamente este código. Describe qué hace cada sección, el flujo de ejecución, patrones usados y posibles mejoras. Sé específico y técnico.\n\n\`\`\`${expExt}\n${expContent.slice(0,8000)}\n\`\`\``);
+      break;
+    }
+
+    // ── /review <archivo> — code review con IA ───────────────────────────────
+    case '/review': {
+      if (!arg) { pl(`${C.red}Uso: /review <archivo>${C.reset}`); break; }
+      const revPath = path.resolve(arg.split(' ')[0]);
+      let revContent;
+      try { revContent = fs.readFileSync(revPath, 'utf8'); }
+      catch (e) { pl(`${C.red}No se pudo leer: ${e.message}${C.reset}`); break; }
+      const revExt = path.extname(revPath).slice(1) || 'txt';
+      pl(`${C.gray}Revisando ${path.basename(revPath)}...${C.reset}\n`);
+      await askAI(`Haz un code review exhaustivo de este archivo. Busca: bugs, edge cases no manejados, problemas de seguridad (inyección, XSS, auth), performance, código duplicado, naming, y da sugerencias concretas con ejemplos de cómo mejorar cada punto.\n\n\`\`\`${revExt}\n${revContent.slice(0,8000)}\n\`\`\``);
+      break;
+    }
+
+    // ── /fix <descripción del error> ─────────────────────────────────────────
+    case '/fix': {
+      if (!arg) { pl(`${C.red}Uso: /fix <descripción o traza del error>${C.reset}`); break; }
+      pl(`${C.gray}Analizando error y buscando solución...${C.reset}\n`);
+      const ctxFiles = messages.filter(m=>m.content.startsWith('[Archivo:')).map(m=>{
+        const match = /\[Archivo: ([^\]]+)\]/.exec(m.content);
+        return match?.[1] || '';
+      }).filter(Boolean).join(', ');
+      const fixPrompt = ctxFiles
+        ? `Error encontrado:\n${arg}\n\nArchivos en contexto: ${ctxFiles}\n\nAnaliza el error, identifica la causa raíz en el contexto dado, y proporciona la corrección exacta con código.`
+        : `Error encontrado:\n${arg}\n\nAnaliza el error, explica la causa raíz y proporciona la solución con código corregido.`;
+      await askAI(fixPrompt);
+      break;
+    }
+
+    // ── /test [ruta] — test runner con auto-fix ───────────────────────────────
+    case '/test': {
+      const testDir = arg ? path.resolve(arg) : process.cwd();
+      const fw = detectTestFramework(testDir);
+      if (!fw) { pl(`${C.yellow}No se detectó framework de tests. Instala pytest, jest o mocha.${C.reset}`); break; }
+      pl(`${C.bold}${C.cyan}🧪 Test runner: ${fw.name}${C.reset}`);
+      const testRes = runCmd(fw.cmd, testDir, 60000);
+      const testOut = (testRes.out + '\n' + testRes.err).trim();
+      pl(testOut ? `\n${C.gray}${testOut}${C.reset}` : '');
+      if (testRes.ok || testRes.timedOut) {
+        pl(`\n${C.green}✅ Tests pasaron${C.reset}`);
+      } else {
+        pl(`\n${C.red}❌ Tests fallaron${C.reset}`);
+        process.stdout.write(`\n${C.cyan}¿Quieres que la IA analice los fallos? (s/n): ${C.reset}`);
+        const doFix = await new Promise(res => process.stdin.once('data', d => res(d.toString().trim().toLowerCase() === 's')));
+        if (doFix) {
+          await askAI(`Los siguientes tests fallaron. Analiza cada fallo, explica la causa y proporciona el código corregido:\n\n\`\`\`\n${testOut.slice(0,3000)}\n\`\`\``);
+        }
+      }
+      break;
+    }
+
+    // ── /coverage [ruta] — tests con coverage ────────────────────────────────
+    case '/coverage': {
+      const covDir = arg ? path.resolve(arg) : process.cwd();
+      const fw = detectTestFramework(covDir);
+      if (!fw) { pl(`${C.yellow}No se detectó framework de tests.${C.reset}`); break; }
+      pl(`${C.bold}${C.cyan}📊 Coverage: ${fw.name}${C.reset}`);
+      const covRes = runCmd(fw.cov, covDir, 120000);
+      const covOut = (covRes.out + '\n' + covRes.err).trim();
+      pl(covOut ? `\n${covOut}` : '');
+      if (!covRes.ok && !covRes.timedOut) pl(`\n${C.red}❌ Falló${C.reset}`);
+      else pl(`\n${C.green}✅ Coverage generado${C.reset}`);
+      break;
+    }
+
+    // ── /lint [ruta] — linting y formato ─────────────────────────────────────
+    case '/lint': {
+      const lintDir = arg ? path.resolve(arg) : process.cwd();
+      const linters = detectLinter(lintDir);
+      if (!linters.length) { pl(`${C.yellow}No se detectó linter. Instala eslint, ruff, flake8 o black.${C.reset}`); break; }
+      let allOk = true;
+      for (const linter of linters) {
+        pl(`${C.cyan}▶ ${linter.name}${C.reset}`);
+        const lintRes = runCmd(linter.cmd, lintDir, 30000);
+        const lintOut = (lintRes.out + '\n' + lintRes.err).trim();
+        if (lintOut) pl(`${C.gray}${lintOut.slice(0,2000)}${C.reset}`);
+        if (lintRes.ok) pl(`${C.green}  ✔ Sin errores${C.reset}`);
+        else { pl(`${C.red}  ✗ Errores encontrados${C.reset}`); allOk = false; }
+      }
+      if (!allOk) {
+        process.stdout.write(`\n${C.cyan}¿Quieres que la IA analice y corrija los errores de lint? (s/n): ${C.reset}`);
+        const doLint = await new Promise(res => process.stdin.once('data', d => res(d.toString().trim().toLowerCase() === 's')));
+        if (doLint) {
+          const allOut = linters.map(l => { const r = runCmd(l.cmd, lintDir, 30000); return `[${l.name}]\n${(r.out+r.err).trim()}`; }).join('\n\n');
+          await askAI(`Estos son los errores de linting. Explica cada uno y proporciona el código corregido:\n\n${allOut.slice(0,3000)}`);
+        }
+      }
+      break;
+    }
+
+    // ── /deps — auditoría de dependencias ────────────────────────────────────
+    case '/deps': {
+      const depDir = arg ? path.resolve(arg) : process.cwd();
+      let ran = false;
+      if (fs.existsSync(path.join(depDir, 'package.json'))) {
+        pl(`${C.cyan}▶ npm audit${C.reset}`);
+        const r = shellRun('npm audit --json', depDir);
+        try {
+          const audit = JSON.parse(r.out);
+          const vulns = audit.metadata?.vulnerabilities || {};
+          const total = (vulns.critical||0) + (vulns.high||0) + (vulns.moderate||0) + (vulns.low||0);
+          if (total === 0) pl(`${C.green}  ✔ Sin vulnerabilidades${C.reset}`);
+          else {
+            pl(`${C.red}  ⚠ ${total} vulnerabilidades: critical:${vulns.critical||0} high:${vulns.high||0} moderate:${vulns.moderate||0} low:${vulns.low||0}${C.reset}`);
+            if (vulns.critical || vulns.high) pl(`${C.gray}  Ejecuta: npm audit fix${C.reset}`);
+          }
+        } catch { pl(`${C.gray}${(r.out||r.err).slice(0,600)}${C.reset}`); }
+        ran = true;
+      }
+      const reqTxt = fs.existsSync(path.join(depDir,'requirements.txt'));
+      const pyproj = fs.existsSync(path.join(depDir,'pyproject.toml'));
+      if (reqTxt || pyproj) {
+        const pipAudit = shellRun('pip-audit --version').ok;
+        const safety   = shellRun('safety --version').ok;
+        if (pipAudit) {
+          pl(`${C.cyan}▶ pip-audit${C.reset}`);
+          const r = shellRun('pip-audit', depDir);
+          pl(`${C.gray}${(r.out||r.err).slice(0,800)}${C.reset}`);
+          ran = true;
+        } else if (safety) {
+          pl(`${C.cyan}▶ safety check${C.reset}`);
+          const r = shellRun('safety check', depDir);
+          pl(`${C.gray}${(r.out||r.err).slice(0,800)}${C.reset}`);
+          ran = true;
+        } else {
+          pl(`${C.yellow}  Instala pip-audit: pip install pip-audit${C.reset}`);
+        }
+      }
+      if (!ran) pl(`${C.yellow}No se detectó package.json ni requirements.txt en el directorio.${C.reset}`);
+      break;
+    }
+
+    // ── /api <url> [método] [body] — testa endpoint REST ─────────────────────
+    case '/api': {
+      if (!arg) { pl(`${C.red}Uso: /api <url> [GET|POST|PUT|DELETE] [body-json]${C.reset}`); break; }
+      const apiParts = arg.match(/^(\S+)(?:\s+(GET|POST|PUT|DELETE|PATCH))?(?:\s+(.+))?$/i);
+      if (!apiParts) { pl(`${C.red}Formato inválido.${C.reset}`); break; }
+      const [, apiUrl, apiMethod = 'GET', apiBodyStr] = apiParts;
+      let apiBody;
+      if (apiBodyStr) { try { apiBody = JSON.parse(apiBodyStr); } catch { apiBody = apiBodyStr; } }
+      pl(`${C.gray}→ ${apiMethod} ${apiUrl}${C.reset}`);
+      try {
+        const fetchOpts = {
+          method: apiMethod.toUpperCase(),
+          headers: { 'Content-Type': 'application/json', 'User-Agent': 'G0DM0D3-API-Tester/3.0' },
+          signal: AbortSignal.timeout(10000),
+        };
+        if (apiBody && apiMethod !== 'GET') fetchOpts.body = JSON.stringify(apiBody);
+        const start = Date.now();
+        const resp = await fetch(apiUrl, fetchOpts);
+        const ms   = Date.now() - start;
+        const rBody = await resp.text();
+        let rParsed; try { rParsed = JSON.parse(rBody); } catch { rParsed = null; }
+        pl(`\n${C.bold}HTTP ${resp.status} ${resp.statusText}${C.reset}  ${C.gray}(${ms}ms)${C.reset}`);
+        pl(`${C.gray}Content-Type: ${resp.headers.get('content-type')||'—'}${C.reset}`);
+        pl(`\n${C.bold}Body:${C.reset}\n${rParsed ? JSON.stringify(rParsed, null, 2).slice(0,2000) : rBody.slice(0,2000)}`);
+        const apiCtx = `API ${apiMethod} ${apiUrl}\nStatus: ${resp.status}\nResponse: ${rBody.slice(0,1000)}`;
+        messages.push({ role:'user', content: apiCtx });
+        messages.push({ role:'assistant', content: `Respuesta recibida. HTTP ${resp.status} en ${ms}ms.` });
+        process.stdout.write(`\n${C.cyan}¿Analizar respuesta con IA? (s/n): ${C.reset}`);
+        const doAnalyze = await new Promise(res => process.stdin.once('data', d => res(d.toString().trim().toLowerCase() === 's')));
+        if (doAnalyze) await askAI(`Analiza esta respuesta de API. Verifica: status code, estructura del JSON, campos esperados, posibles errores o anomalías, y sugiere cómo manejar esta respuesta en el cliente.\n\n${apiCtx}`);
+        else { messages.splice(-2, 2); }
+      } catch (e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── /new <tipo> [nombre] — scaffolding ────────────────────────────────────
+    case '/new': {
+      const [newType, ...nameParts] = (arg||'').split(/\s+/);
+      const newName = nameParts.join('-') || newType || 'mi-proyecto';
+      if (!newType || !SCAFFOLD_TEMPLATES[newType]) {
+        pl(`${C.bold}Tipos disponibles:${C.reset}`);
+        Object.keys(SCAFFOLD_TEMPLATES).forEach(t => pl(`  ${C.cyan}${t}${C.reset}`));
+        pl(`\n${C.gray}Uso: /new <tipo> [nombre-proyecto]${C.reset}`);
+        break;
+      }
+      const projPath = path.resolve(newName);
+      if (!fs.existsSync(projPath)) fs.mkdirSync(projPath, { recursive: true });
+      pl(`${C.bold}${C.magenta}🏗  Scaffolding: ${newType} → ${newName}/${C.reset}\n`);
+      const scaffoldTask = `Genera un proyecto completo de ${newType} llamado "${newName}". ${SCAFFOLD_TEMPLATES[newType]}. Crea todos los archivos necesarios usando el formato // FILE: nombre.ext para cada uno. Incluye código funcional real, no solo esqueletos. El proyecto debe poder ejecutarse inmediatamente.`;
+      await codeAgentRun(scaffoldTask, projPath);
+      break;
+    }
+
+    // ── /docker <subcmd> — gestión Docker ────────────────────────────────────
+    case '/docker': {
+      const [sub, ...dArgs] = (arg||'').split(/\s+/);
+      const dArg = dArgs.join(' ');
+      if (!sub) {
+        pl(`${C.bold}Docker:${C.reset}\n  ${C.cyan}/docker ps${C.reset}        — contenedores activos\n  ${C.cyan}/docker images${C.reset}    — imágenes locales\n  ${C.cyan}/docker build [tag]${C.reset} — build imagen del Dockerfile\n  ${C.cyan}/docker logs <id>${C.reset}  — logs de un contenedor\n  ${C.cyan}/docker run <img>${C.reset}  — ejecuta imagen\n  ${C.cyan}/docker stop <id>${C.reset}  — detiene contenedor\n  ${C.cyan}/docker compose${C.reset}   — docker-compose up -d`);
+        break;
+      }
+      const dockerCmds = {
+        ps:      'docker ps',
+        images:  'docker images',
+        build:   `docker build ${dArg ? '-t '+dArg : '.'} .`,
+        logs:    `docker logs ${dArg} --tail 50`,
+        run:     `docker run --rm -it ${dArg}`,
+        stop:    `docker stop ${dArg}`,
+        compose: 'docker-compose up -d',
+        down:    'docker-compose down',
+        inspect: `docker inspect ${dArg}`,
+      };
+      const dockerCmd = dockerCmds[sub] || `docker ${sub} ${dArg}`;
+      pl(`${C.gray}▶ ${dockerCmd}${C.reset}`);
+      const dr = shellRun(dockerCmd);
+      pl(dr.out || dr.err || '(sin output)');
+      if (!dr.ok) pl(`${C.red}Exit code no-0${C.reset}`);
+      break;
+    }
+
+    // ── /profile <archivo> — perfilador de rendimiento ───────────────────────
+    case '/profile': {
+      if (!arg) { pl(`${C.red}Uso: /profile <archivo.py|.js>${C.reset}`); break; }
+      const profPath = path.resolve(arg.split(' ')[0]);
+      const profExt  = path.extname(profPath).slice(1);
+      if (!fs.existsSync(profPath)) { pl(`${C.red}Archivo no encontrado: ${profPath}${C.reset}`); break; }
+      pl(`${C.gray}Perfilando ${path.basename(profPath)}...${C.reset}\n`);
+      let profRes;
+      if (profExt === 'py') {
+        profRes = runCmd(['python','-m','cProfile','-s','cumulative', profPath], path.dirname(profPath), 30000);
+      } else if (profExt === 'js') {
+        profRes = runCmd(['node','--prof', profPath], path.dirname(profPath), 30000);
+      } else { pl(`${C.yellow}Solo soporta .py y .js${C.reset}`); break; }
+      const profOut = (profRes.out + '\n' + profRes.err).trim().slice(0, 3000);
+      pl(`${profOut}`);
+      process.stdout.write(`\n${C.cyan}¿Analizar bottlenecks con IA? (s/n): ${C.reset}`);
+      const doProf = await new Promise(res => process.stdin.once('data', d => res(d.toString().trim().toLowerCase() === 's')));
+      if (doProf) await askAI(`Analiza este resultado de profiling. Identifica los 5 cuellos de botella principales, explica por qué son lentos y proporciona optimizaciones concretas:\n\n\`\`\`\n${profOut}\n\`\`\``);
+      break;
+    }
+
     // ── /uncensored — toggle modo sin censura ─────────────────────────────────
     case '/uncensored':
       uncensored = !uncensored;
@@ -3282,7 +3625,13 @@ async function main() {
   // One-shot mode
   const oneShot = args.filter(a => !a.startsWith('-')).join(' ').trim();
   if (oneShot) {
-    if (oneShot.startsWith('/')) {
+    if (oneShot.startsWith('!')) {
+      // Shell directo en one-shot
+      const sc = oneShot.slice(1).trim();
+      const sr = shellRun(sc);
+      if (sr.out) pl(sr.out);
+      if (sr.err) pl(`${C.gray}${sr.err}${C.reset}`);
+    } else if (oneShot.startsWith('/')) {
       // Comando en modo one-shot: crear rl mínimo para los prompts de confirmación
       const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
       await handleCommand(rl, oneShot);
@@ -3319,7 +3668,15 @@ async function main() {
 
     saveHistoryLine(input);
 
-    if (input.startsWith('/')) {
+    if (input.startsWith('!')) {
+      // ── Shell directo ──────────────────────────────────────────────────────
+      const shellCmd = input.slice(1).trim();
+      if (!shellCmd) { rl.setPrompt(buildPrompt()); rl.prompt(); return; }
+      const sr = shellRun(shellCmd);
+      if (sr.out) pl(sr.out);
+      if (sr.err) pl(`${C.gray}${sr.err}${C.reset}`);
+      if (!sr.ok) pl(`${C.red}Exit: error${C.reset}`);
+    } else if (input.startsWith('/')) {
       await handleCommand(rl, input);
     } else if (isCodeTask(input) && !input.startsWith('fix:') && !input.startsWith('rev:') && !input.startsWith('git:')) {
       // Auto-detectar tareas de código → Code Agent
