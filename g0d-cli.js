@@ -834,6 +834,15 @@ TAREA: ${task}`;
         } else {
           const rtErr = (ex.err || ex.out).slice(0, 400);
 
+          // Si el script solo muestra "Uso:" / "Usage:" es funcional pero requiere args
+          if (/^(Uso|Usage|uso|usage)\s*:/im.test(rtErr) || /^usage:/im.test(ex.out||'')) {
+            pl(`${C.green}  ✔ Script funcional (requiere argumentos)${C.reset}`);
+            pl(`\n${C.bold}${C.green}✅ Código funcional${C.reset}`);
+            pl(`  ${C.gray}📂 ${projDir}${C.reset}`);
+            pl(`  ${C.cyan}Ejecutar: ${runArgs.join(' ')} <argumentos>${C.reset}`);
+            return;
+          }
+
           // Auto-instalar módulos faltantes antes de pedirle a la IA
           const missingMod = /No module named '([\w.]+)'/.exec(rtErr) || /ModuleNotFoundError.*'([\w.]+)'/.exec(rtErr);
           if (missingMod) {
