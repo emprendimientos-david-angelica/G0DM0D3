@@ -627,7 +627,72 @@ const MOBILE_TOOLS = [
 ];
 const MOBILE_TOOL_NAMES = new Set(MOBILE_TOOLS.map(t => t.name));
 
-const TOOLS = [...AI_TOOLS, ...FS_TOOLS, ...PENTEST_TOOLS, ...ADVANCED_TOOLS, ...OFFENSIVE_TOOLS, ...CTI_TOOLS, ...VCAM_TOOLS, ...PAYMENT_TOOLS, ...BROWSER_TOOLS, ...MOBILE_TOOLS];
+
+// ── Document Management Tools ──────────────────────────────────────────────────
+const DOC_TOOLS = [
+  // ── Smart File Reading ────────────────────────────────────────────────────
+  { name: 'file_read_smart',  description: 'Lee CUALQUIER archivo dado su ruta: detecta tipo (PDF, DOCX, XLSX, CSV, JSON, YAML, imagen, texto, etc.) y extrae contenido legible automáticamente', inputSchema: { type:'object', properties:{ path:{type:'string',description:'Ruta absoluta o relativa del archivo'}, max_chars:{type:'number',description:'Máximo de caracteres a retornar (default: 10000)'} }, required:['path'] } },
+  { name: 'file_info',        description: 'Información completa de un archivo: tamaño, tipo MIME, encoding, fecha modificación, permisos, hash MD5/SHA256', inputSchema: { type:'object', properties:{ path:{type:'string'} }, required:['path'] } },
+  { name: 'dir_scan',         description: 'Escanea un directorio recursivamente: lista archivos con tamaño, tipo y fecha. Filtra por extensión o patrón', inputSchema: { type:'object', properties:{ path:{type:'string'}, pattern:{type:'string',description:'Glob pattern ej: *.pdf, *.{jpg,png}'}, recursive:{type:'boolean',description:'Incluir subdirectorios (default: true)'}, max_files:{type:'number',description:'Máximo archivos (default: 200)'} }, required:['path'] } },
+
+  // ── PDF ──────────────────────────────────────────────────────────────────
+  { name: 'pdf_read',         description: 'Extrae texto completo de un archivo PDF. Funciona con pdftotext o python pdfminer', inputSchema: { type:'object', properties:{ path:{type:'string'}, pages:{type:'string',description:'Rango de páginas ej: 1-5 o "all" (default: all)'} }, required:['path'] } },
+  { name: 'pdf_merge',        description: 'Une múltiples PDFs en uno solo', inputSchema: { type:'object', properties:{ files:{type:'array',items:{type:'string'},description:'Lista de rutas PDF en orden'}, output:{type:'string',description:'Ruta del PDF resultante'} }, required:['files','output'] } },
+  { name: 'pdf_split',        description: 'Extrae páginas específicas de un PDF', inputSchema: { type:'object', properties:{ path:{type:'string'}, pages:{type:'string',description:'Páginas ej: 1,3,5-10'}, output:{type:'string'} }, required:['path','pages','output'] } },
+  { name: 'pdf_metadata',     description: 'Extrae metadata de un PDF: autor, creador, título, fechas, versión PDF, herramienta usada', inputSchema: { type:'object', properties:{ path:{type:'string'} }, required:['path'] } },
+  { name: 'pdf_protect',      description: 'Protege un PDF con contraseña (cifrado AES-256)', inputSchema: { type:'object', properties:{ path:{type:'string'}, password:{type:'string'}, output:{type:'string'} }, required:['path','password'] } },
+  { name: 'pdf_to_images',    description: 'Convierte páginas de un PDF a imágenes PNG/JPG', inputSchema: { type:'object', properties:{ path:{type:'string'}, output_dir:{type:'string'}, format:{type:'string',description:'png|jpg (default: png)'}, dpi:{type:'number',description:'DPI (default: 150)'} }, required:['path'] } },
+
+  // ── Office / DOCX / XLSX ─────────────────────────────────────────────────
+  { name: 'docx_read',        description: 'Extrae texto completo de un archivo Word (.docx)', inputSchema: { type:'object', properties:{ path:{type:'string'} }, required:['path'] } },
+  { name: 'docx_generate',    description: 'Genera un archivo Word .docx desde contenido Markdown o texto', inputSchema: { type:'object', properties:{ content:{type:'string',description:'Contenido en Markdown'}, output:{type:'string',description:'Ruta del .docx a crear'}, title:{type:'string'} }, required:['content','output'] } },
+  { name: 'xlsx_read',        description: 'Lee un archivo Excel (.xlsx/.xls/.csv) y retorna los datos como JSON', inputSchema: { type:'object', properties:{ path:{type:'string'}, sheet:{type:'string',description:'Nombre o índice de la hoja (default: primera)'}, max_rows:{type:'number',description:'Máximo filas (default: 500)'} }, required:['path'] } },
+  { name: 'xlsx_write',       description: 'Crea o sobrescribe un archivo Excel (.xlsx) desde datos JSON', inputSchema: { type:'object', properties:{ data:{type:'array',description:'Array de objetos (filas)'}, output:{type:'string'}, sheet_name:{type:'string',description:'Nombre de la hoja (default: Sheet1)'} }, required:['data','output'] } },
+  { name: 'xlsx_query',       description: 'Filtra y transforma datos de un Excel/CSV: WHERE, SELECT, ORDER BY, LIMIT', inputSchema: { type:'object', properties:{ path:{type:'string'}, select:{type:'array',items:{type:'string'},description:'Columnas a incluir'}, where:{type:'string',description:'Condición JS ej: row.age > 30 && row.city === "Bogota"'}, order_by:{type:'string'}, limit:{type:'number'} }, required:['path'] } },
+
+  // ── Conversión de formatos ────────────────────────────────────────────────
+  { name: 'doc_convert',      description: 'Convierte entre formatos con Pandoc: PDF↔DOCX↔HTML↔Markdown↔ODT↔TXT↔RST', inputSchema: { type:'object', properties:{ input:{type:'string',description:'Ruta del archivo fuente'}, output:{type:'string',description:'Ruta destino con extensión del formato destino'}, extra_args:{type:'string',description:'Args adicionales pandoc ej: --toc --standalone'} }, required:['input','output'] } },
+  { name: 'md_to_pdf',        description: 'Convierte Markdown a PDF. Usa pandoc+LaTeX o wkhtmltopdf', inputSchema: { type:'object', properties:{ path:{type:'string',description:'Ruta .md o contenido inline'}, output:{type:'string'}, content:{type:'string',description:'Contenido Markdown directo (alternativa a path)'} }, required:['output'] } },
+  { name: 'html_to_pdf',      description: 'Convierte HTML a PDF con Playwright (headless Chrome)', inputSchema: { type:'object', properties:{ path:{type:'string',description:'Ruta .html o URL'}, output:{type:'string'}, format:{type:'string',description:'A4|Letter|A3 (default: A4)'} }, required:['output'] } },
+
+  // ── OCR / Imágenes ───────────────────────────────────────────────────────
+  { name: 'ocr_image',        description: 'Extrae texto de una imagen (JPG/PNG/TIFF/BMP) usando Tesseract OCR', inputSchema: { type:'object', properties:{ path:{type:'string'}, lang:{type:'string',description:'Idioma: spa|eng|fra|deu|por (default: eng+spa)'} }, required:['path'] } },
+  { name: 'exif_read',        description: 'Extrae metadata EXIF de imágenes: GPS, cámara, fecha, resolución, software', inputSchema: { type:'object', properties:{ path:{type:'string'} }, required:['path'] } },
+  { name: 'image_convert',    description: 'Convierte, redimensiona o comprime imágenes (JPG/PNG/WEBP/TIFF/BMP/GIF)', inputSchema: { type:'object', properties:{ path:{type:'string'}, output:{type:'string'}, width:{type:'number'}, height:{type:'number'}, quality:{type:'number',description:'Calidad 1-100 (default: 85)'}, format:{type:'string',description:'jpg|png|webp|bmp (default: mantener)'} }, required:['path','output'] } },
+
+  // ── Data / Structured docs ───────────────────────────────────────────────
+  { name: 'csv_read',         description: 'Lee y parsea un CSV, retorna JSON con headers y filas', inputSchema: { type:'object', properties:{ path:{type:'string'}, delimiter:{type:'string',description:'Delimitador (default: auto-detect)'}, max_rows:{type:'number',description:'Máximo filas (default: 500)'} }, required:['path'] } },
+  { name: 'csv_query',        description: 'Consulta SQL-like sobre CSV: filtra, ordena, agrupa. Sin instalar nada extra', inputSchema: { type:'object', properties:{ path:{type:'string'}, where:{type:'string',description:'Condición JS ej: row.status === "active"'}, select:{type:'array',items:{type:'string'}}, order_by:{type:'string'}, limit:{type:'number',description:'default: 100'} }, required:['path'] } },
+  { name: 'json_transform',   description: 'Transforma JSON: extrae campos, filtra arrays, flatten, map, pick, omit', inputSchema: { type:'object', properties:{ path:{type:'string',description:'Ruta al JSON o JSON inline'}, data:{type:'object',description:'JSON inline alternativo'}, operation:{type:'string',description:'pick|omit|filter|map|flatten|keys|values|count|group_by'}, args:{type:'object',description:'Argumentos de la operación ej: {fields:["name","email"]} o {key:"status"}'} }, required:['operation'] } },
+  { name: 'yaml_convert',     description: 'Convierte YAML↔JSON y valida estructura. Lee archivos .yaml/.yml', inputSchema: { type:'object', properties:{ path:{type:'string'}, content:{type:'string',description:'YAML o JSON inline'}, to:{type:'string',description:'json|yaml (default: json)'} } } },
+  { name: 'xml_parse',        description: 'Parsea XML/HTML: extrae elementos por tag, XPath o convierte a JSON', inputSchema: { type:'object', properties:{ path:{type:'string'}, content:{type:'string',description:'XML/HTML inline'}, query:{type:'string',description:'Tag name o XPath ej: //book/title'}, to_json:{type:'boolean',description:'Convertir todo a JSON (default: false)'} } } },
+
+  // ── QR / Barcode ─────────────────────────────────────────────────────────
+  { name: 'qr_generate',      description: 'Genera un código QR como imagen PNG desde texto, URL o vCard', inputSchema: { type:'object', properties:{ content:{type:'string',description:'Texto, URL, vCard, etc.'}, output:{type:'string',description:'Ruta PNG de salida (default: D:\tmp\qr.png)'}, size:{type:'number',description:'Tamaño en pixels (default: 300)'} }, required:['content'] } },
+  { name: 'qr_read',          description: 'Decodifica un código QR desde una imagen PNG/JPG', inputSchema: { type:'object', properties:{ path:{type:'string'} }, required:['path'] } },
+
+  // ── Email / Calendario ───────────────────────────────────────────────────
+  { name: 'eml_parse',        description: 'Parsea un archivo .eml o .msg: extrae From, To, Subject, Date, body, adjuntos', inputSchema: { type:'object', properties:{ path:{type:'string'} }, required:['path'] } },
+  { name: 'ics_parse',        description: 'Parsea un archivo de calendario .ics: eventos, fechas, organizador, asistentes', inputSchema: { type:'object', properties:{ path:{type:'string'} }, required:['path'] } },
+
+  // ── Archives ─────────────────────────────────────────────────────────────
+  { name: 'archive_list',     description: 'Lista contenido de un archivo comprimido: ZIP, RAR, 7z, tar, gz, bz2', inputSchema: { type:'object', properties:{ path:{type:'string'} }, required:['path'] } },
+  { name: 'archive_extract',  description: 'Descomprime un archivo ZIP/RAR/7z/tar a un directorio', inputSchema: { type:'object', properties:{ path:{type:'string'}, output_dir:{type:'string',description:'Directorio destino (default: mismo dir que el archivo)'}, password:{type:'string',description:'Contraseña si está protegido'} }, required:['path'] } },
+  { name: 'archive_create',   description: 'Crea un archivo comprimido ZIP o 7z desde archivos/carpetas', inputSchema: { type:'object', properties:{ files:{type:'array',items:{type:'string'},description:'Archivos o carpetas a comprimir'}, output:{type:'string',description:'Ruta del archivo de salida .zip o .7z'}, password:{type:'string'}, level:{type:'number',description:'Nivel compresión 1-9 (default: 5)'} }, required:['files','output'] } },
+
+  // ── Text Processing ───────────────────────────────────────────────────────
+  { name: 'text_diff',        description: 'Compara dos archivos o textos y muestra diferencias (diff unificado)', inputSchema: { type:'object', properties:{ path_a:{type:'string',description:'Ruta archivo A o texto inline'}, path_b:{type:'string',description:'Ruta archivo B o texto inline'}, text_a:{type:'string'}, text_b:{type:'string'}, context:{type:'number',description:'Líneas de contexto (default: 3)'} } } },
+  { name: 'text_extract',     description: 'Extrae patrones de un archivo usando regex: emails, URLs, IPs, teléfonos, o patrón custom', inputSchema: { type:'object', properties:{ path:{type:'string'}, pattern:{type:'string',description:'emails|urls|ips|phones|dates|custom'}, custom_regex:{type:'string',description:'Regex custom si pattern=custom'}, unique:{type:'boolean',description:'Solo únicos (default: true)'} }, required:['path','pattern'] } },
+  { name: 'encoding_detect',  description: 'Detecta encoding de un archivo y lo convierte a UTF-8 si es necesario', inputSchema: { type:'object', properties:{ path:{type:'string'}, convert:{type:'boolean',description:'Convertir a UTF-8 (default: false, solo detectar)'}, output:{type:'string',description:'Ruta de salida si convert=true'} }, required:['path'] } },
+  { name: 'template_fill',    description: 'Rellena un template con variables. Soporta {{variable}}, {%for%}, {%if%} (Handlebars/Mustache style)', inputSchema: { type:'object', properties:{ template:{type:'string',description:'Ruta al template o contenido inline'}, data:{type:'object',description:'Variables JSON para rellenar'}, output:{type:'string',description:'Ruta de salida (opcional, si no retorna el texto)'} }, required:['data'] } },
+
+  // ── Script Generation & Execution ────────────────────────────────────────
+  { name: 'script_gen',       description: 'Genera un script (Python/PowerShell/Node.js/Bash) para automatizar una tarea con archivos o documentos. Lo escribe en disco listo para ejecutar', inputSchema: { type:'object', properties:{ task:{type:'string',description:'Descripción de lo que debe hacer el script'}, lang:{type:'string',description:'python|powershell|node|bash (default: python)'}, output_path:{type:'string',description:'Ruta donde guardar el script (default: D:\tmp\script.py)'}, context:{type:'string',description:'Archivos o datos relevantes para el contexto'} }, required:['task'] } },
+  { name: 'script_run',       description: 'Ejecuta un script existente en disco (Python/PowerShell/Node.js/Bash) y retorna su salida', inputSchema: { type:'object', properties:{ path:{type:'string',description:'Ruta al script'}, args:{type:'array',items:{type:'string'},description:'Argumentos adicionales'}, timeout_secs:{type:'number',description:'Timeout en segundos (default: 60)'} }, required:['path'] } },
+];
+const DOC_TOOL_NAMES = new Set(DOC_TOOLS.map(t => t.name));
+
+const TOOLS = [...AI_TOOLS, ...FS_TOOLS, ...PENTEST_TOOLS, ...ADVANCED_TOOLS, ...OFFENSIVE_TOOLS, ...CTI_TOOLS, ...VCAM_TOOLS, ...PAYMENT_TOOLS, ...BROWSER_TOOLS, ...MOBILE_TOOLS, ...DOC_TOOLS];
 const FS_TOOL_NAMES = new Set(FS_TOOLS.map(t => t.name));
 
 // ── Helpers de sistema de archivos ───────────────────────────────────────────
@@ -2443,6 +2508,790 @@ async function handleMobileTool(name, args) {
   }
 }
 
+
+// ── Document Management Handler ───────────────────────────────────────────────
+async function handleDocTool(name, args) {
+  const ex = (cmd, opts = {}) => execAsync(cmd, { timeout: 120000, ...opts });
+  const tmpDir = 'D:\\tmp';
+  fs.mkdirSync(tmpDir, { recursive: true });
+
+  const tryPython = async (script) => {
+    const tmpScript = `${tmpDir}\\g0d_doc_${Date.now()}.py`;
+    fs.writeFileSync(tmpScript, script);
+    try {
+      const { stdout, stderr } = await ex(`python -I "${tmpScript}"`, { timeout: 60000 });
+      return stdout || stderr || '';
+    } finally { try { fs.unlinkSync(tmpScript); } catch {} }
+  };
+
+  const readableSize = (b) => b < 1024 ? b + ' B' : b < 1048576 ? (b/1024).toFixed(1) + ' KB' : (b/1048576).toFixed(2) + ' MB';
+
+  switch (name) {
+
+    // ── Smart File Reading ──────────────────────────────────────────────────
+    case 'file_read_smart': {
+      const { path: fp, max_chars = 10000 } = args;
+      if (!fs.existsSync(fp)) return `Archivo no encontrado: ${fp}`;
+      const ext = fp.split('.').pop().toLowerCase();
+      const stat = fs.statSync(fp);
+
+      if (['pdf'].includes(ext)) return handleDocTool('pdf_read', { path: fp });
+      if (['docx','doc'].includes(ext)) return handleDocTool('docx_read', { path: fp });
+      if (['xlsx','xls'].includes(ext)) return handleDocTool('xlsx_read', { path: fp });
+      if (['csv'].includes(ext)) return handleDocTool('csv_read', { path: fp });
+      if (['json'].includes(ext)) {
+        const raw = fs.readFileSync(fp, 'utf8');
+        try { return JSON.stringify(JSON.parse(raw), null, 2).slice(0, max_chars); }
+        catch { return raw.slice(0, max_chars); }
+      }
+      if (['yaml','yml'].includes(ext)) return handleDocTool('yaml_convert', { path: fp });
+      if (['xml','html','htm','svg'].includes(ext)) return fs.readFileSync(fp, 'utf8').slice(0, max_chars);
+      if (['jpg','jpeg','png','bmp','tiff','tif','gif','webp'].includes(ext)) {
+        const exifResult = await handleDocTool('exif_read', { path: fp }).catch(() => '');
+        const ocrResult  = await handleDocTool('ocr_image', { path: fp }).catch(() => '');
+        return `[Imagen: ${fp} (${readableSize(stat.size)})]\n\nEXIF:\n${exifResult}\n\nOCR:\n${ocrResult}`;
+      }
+      if (['eml','msg'].includes(ext)) return handleDocTool('eml_parse', { path: fp });
+      if (['ics'].includes(ext)) return handleDocTool('ics_parse', { path: fp });
+      if (['zip','rar','7z','tar','gz','bz2'].includes(ext)) return handleDocTool('archive_list', { path: fp });
+      try {
+        const buf = fs.readFileSync(fp);
+        const isBinary = buf.slice(0, 512).some(b => b === 0);
+        if (isBinary) return `Archivo binario: ${fp} (${readableSize(stat.size)}, .${ext})\nUsa herramientas específicas para este tipo.`;
+        return buf.toString('utf8').slice(0, max_chars);
+      } catch (e) { return `Error leyendo ${fp}: ${e.message}`; }
+    }
+
+    case 'file_info': {
+      const { path: fp } = args;
+      if (!fs.existsSync(fp)) return `Archivo no encontrado: ${fp}`;
+      const stat = fs.statSync(fp);
+      const ext = fp.split('.').pop().toLowerCase();
+      const buf = fs.readFileSync(fp).slice(0, 512);
+      const isBinary = buf.some(b => b === 0);
+      const magic = buf.slice(0,8).toString('hex');
+      let mimeGuess = 'unknown';
+      if (magic.startsWith('25504446')) mimeGuess = 'application/pdf';
+      else if (magic.startsWith('504b0304')) mimeGuess = 'application/zip (DOCX/XLSX/APK/IPA)';
+      else if (magic.startsWith('ffd8ff')) mimeGuess = 'image/jpeg';
+      else if (magic.startsWith('89504e47')) mimeGuess = 'image/png';
+      else if (magic.startsWith('d0cf11e0')) mimeGuess = 'application/msoffice';
+      else if (!isBinary) mimeGuess = 'text/plain';
+      const crypto = require('crypto');
+      const fullBuf = fs.readFileSync(fp);
+      const md5    = crypto.createHash('md5').update(fullBuf).digest('hex');
+      const sha256 = crypto.createHash('sha256').update(fullBuf).digest('hex');
+      return [`Ruta:     ${fp}`,`Tamaño:   ${readableSize(stat.size)} (${stat.size} bytes)`,`Tipo:     ${mimeGuess} (.${ext})`,`Binario:  ${isBinary?'Sí':'No'}`,`Magic:    ${magic.slice(0,16)}`,`Creado:   ${stat.birthtime.toISOString()}`,`Modificado: ${stat.mtime.toISOString()}`,`MD5:      ${md5}`,`SHA256:   ${sha256}`].join('\n');
+    }
+
+    case 'dir_scan': {
+      const { path: dirPath, pattern, recursive = true, max_files = 200 } = args;
+      if (!fs.existsSync(dirPath)) return `Directorio no encontrado: ${dirPath}`;
+      const results = [];
+      const scan = (dir, depth = 0) => {
+        if (results.length >= max_files) return;
+        try {
+          const entries = fs.readdirSync(dir, { withFileTypes: true });
+          for (const e of entries) {
+            if (results.length >= max_files) break;
+            const full = dir + '\\' + e.name;
+            if (e.isDirectory() && recursive && depth < 10) { scan(full, depth+1); continue; }
+            if (e.isFile()) {
+              if (pattern) {
+                const exts = (pattern.match(/\*\.([\\w,{}]+)/) || [])[1];
+                if (exts) {
+                  const ext = e.name.split('.').pop().toLowerCase();
+                  const allowed = exts.replace(/[{}]/g,'').split(',');
+                  if (!allowed.includes(ext) && !allowed.includes('*')) continue;
+                }
+              }
+              try {
+                const stat = fs.statSync(full);
+                results.push({ path: full, size: readableSize(stat.size), ext: e.name.split('.').pop().toLowerCase(), modified: stat.mtime.toISOString().slice(0,10) });
+              } catch {}
+            }
+          }
+        } catch {}
+      };
+      scan(dirPath);
+      return `Dir: ${dirPath} — ${results.length} archivos\n` + results.map(r => `  [${r.ext.padEnd(6)}] ${r.size.padStart(10)}  ${r.modified}  ${r.path}`).join('\n');
+    }
+
+    // ── PDF ─────────────────────────────────────────────────────────────────
+    case 'pdf_read': {
+      const { path: fp, pages = 'all' } = args;
+      const pageFlag = pages !== 'all' ? (() => { const [f,l] = pages.split('-'); return `-f ${f} ${l?'-l '+l:''}`; })() : '';
+      const { stdout: s1 } = await ex(`pdftotext ${pageFlag} "${fp}" -`).catch(() => ({ stdout: '' }));
+      if (s1.trim()) return s1.slice(0, 15000);
+      const pyScript = `
+import sys
+try:
+    from pdfminer.high_level import extract_text
+    text = extract_text(r'${fp}')
+    print(text[:15000] if text else 'SIN_TEXTO')
+except ImportError:
+    try:
+        import PyPDF2
+        r = PyPDF2.PdfReader(r'${fp}')
+        pages_text = [p.extract_text() or '' for p in r.pages]
+        print('\\n'.join(pages_text)[:15000])
+    except ImportError:
+        print('ERROR: pip install pdfminer.six')
+except Exception as e:
+    print(f'ERROR: {e}')
+`.replace(/\$\{fp\}/g, fp.replace(/\\/g, '\\\\'));
+      const s2 = await tryPython(pyScript).catch(() => '');
+      if (s2.trim() && !s2.startsWith('ERROR') && s2 !== 'SIN_TEXTO') return s2.slice(0, 15000);
+      return s2 || `No se pudo extraer texto.\nInstala: pip install pdfminer.six\nO xpdf-tools (pdftotext): https://www.xpdfreader.com/download.html`;
+    }
+
+    case 'pdf_merge': {
+      const { files, output } = args;
+      const fileList = files.map(f => `"${f}"`).join(' ');
+      const { stdout: s1 } = await ex(`pdftk ${fileList} cat output "${output}"`).catch(() => ({ stdout: '' }));
+      if (fs.existsSync(output)) return `PDF unido: ${output}`;
+      const pyScript = `
+try:
+    import PyPDF2
+    files = ${JSON.stringify(files)}
+    writer = PyPDF2.PdfWriter()
+    for f in files:
+        reader = PyPDF2.PdfReader(f)
+        for page in reader.pages: writer.add_page(page)
+    with open(r'${output.replace(/\\/g, '\\\\')}', 'wb') as out: writer.write(out)
+    print('OK: ${output.replace(/\\/g, '\\\\')}')
+except ImportError: print('ERROR: pip install PyPDF2')
+except Exception as e: print(f'ERROR: {e}')
+`.replace(/\$\{output[^}]*\}/g, output.replace(/\\/g, '\\\\'));
+      const s2 = await tryPython(pyScript).catch(e => e.message);
+      return s2 || `Error. Instala: pip install PyPDF2 o pdftk`;
+    }
+
+    case 'pdf_split': {
+      const { path: fp, pages, output } = args;
+      const fpEsc = fp.replace(/\\/g, '\\\\');
+      const outEsc = output.replace(/\\/g, '\\\\');
+      const pyScript = `
+try:
+    import PyPDF2
+    reader = PyPDF2.PdfReader(r'${fpEsc}')
+    page_spec = '${pages}'
+    nums = set()
+    for part in page_spec.split(','):
+        part = part.strip()
+        if '-' in part:
+            a, b = map(int, part.split('-'))
+            nums.update(range(a-1, b))
+        else:
+            nums.add(int(part)-1)
+    writer = PyPDF2.PdfWriter()
+    for i in sorted(nums):
+        if i < len(reader.pages): writer.add_page(reader.pages[i])
+    with open(r'${outEsc}', 'wb') as f: writer.write(f)
+    print(f'OK: {len(nums)} paginas extraidas -> ${outEsc}')
+except ImportError: print('ERROR: pip install PyPDF2')
+except Exception as e: print(f'ERROR: {e}')
+`;
+      return await tryPython(pyScript).catch(e => e.message);
+    }
+
+    case 'pdf_metadata': {
+      const { path: fp } = args;
+      const fpEsc = fp.replace(/\\/g, '\\\\');
+      const pyScript = `
+try:
+    import PyPDF2
+    reader = PyPDF2.PdfReader(r'${fpEsc}')
+    meta = reader.metadata or {}
+    info = [f'Paginas: {len(reader.pages)}', f'Encriptado: {reader.is_encrypted}']
+    for k,v in meta.items(): info.append(f'{k}: {v}')
+    print('\\n'.join(info))
+except ImportError: print('ERROR: pip install PyPDF2')
+except Exception as e: print(f'ERROR: {e}')
+`;
+      return await tryPython(pyScript).catch(e => e.message) || 'Instala: pip install PyPDF2';
+    }
+
+    case 'pdf_protect': {
+      const { path: fp, password, output = fp.replace('.pdf', '-protected.pdf') } = args;
+      const fpEsc = fp.replace(/\\/g, '\\\\');
+      const outEsc = output.replace(/\\/g, '\\\\');
+      const pyScript = `
+try:
+    import PyPDF2
+    reader = PyPDF2.PdfReader(r'${fpEsc}')
+    writer = PyPDF2.PdfWriter()
+    for page in reader.pages: writer.add_page(page)
+    writer.encrypt('${password}')
+    with open(r'${outEsc}', 'wb') as f: writer.write(f)
+    print('PDF protegido: ${outEsc}')
+except ImportError: print('ERROR: pip install PyPDF2')
+except Exception as e: print(f'ERROR: {e}')
+`;
+      return await tryPython(pyScript).catch(e => e.message);
+    }
+
+    case 'pdf_to_images': {
+      const { path: fp, output_dir, format = 'png', dpi = 150 } = args;
+      const dest = output_dir || tmpDir;
+      fs.mkdirSync(dest, { recursive: true });
+      const fpEsc = fp.replace(/\\/g, '\\\\');
+      const destEsc = dest.replace(/\\/g, '\\\\');
+      const { stdout: s1 } = await ex(`pdftoppm -${format} -r ${dpi} "${fp}" "${dest}\\page"`).catch(() => ({ stdout: '' }));
+      const imgs = fs.readdirSync(dest).filter(f => f.startsWith('page') && f.endsWith('.' + format));
+      if (imgs.length) return `${imgs.length} imagenes en ${dest}:\n${imgs.map(i => dest+'\\'+i).join('\n')}`;
+      const pyScript = `
+try:
+    from pdf2image import convert_from_path
+    pages = convert_from_path(r'${fpEsc}', dpi=${dpi})
+    for i, page in enumerate(pages):
+        out = r'${destEsc}' + f'\\\\page_{i+1}.${format}'
+        page.save(out, '${format.toUpperCase() === 'JPG' ? 'JPEG' : format.toUpperCase()}')
+    print(f'{len(pages)} imagenes guardadas en ${destEsc}')
+except ImportError: print('ERROR: pip install pdf2image Pillow')
+except Exception as e: print(f'ERROR: {e}')
+`;
+      return await tryPython(pyScript).catch(e => e.message) || `Instala: pip install pdf2image Pillow\nO xpdf (pdftoppm): https://www.xpdfreader.com`;
+    }
+
+    // ── Office ──────────────────────────────────────────────────────────────
+    case 'docx_read': {
+      const { path: fp } = args;
+      try { const mammoth = require('mammoth'); const { value } = await mammoth.extractRawText({ path: fp }); if (value.trim()) return value.slice(0, 15000); } catch {}
+      const fpEsc = fp.replace(/\\/g, '\\\\');
+      const pyScript = `
+try:
+    from docx import Document
+    doc = Document(r'${fpEsc}')
+    text = [para.text for para in doc.paragraphs if para.text.strip()]
+    print('\\n'.join(text)[:15000])
+except ImportError: print('ERROR: pip install python-docx')
+except Exception as e: print(f'ERROR: {e}')
+`;
+      const s = await tryPython(pyScript).catch(e => e.message);
+      if (s.trim() && !s.startsWith('ERROR')) return s;
+      try { const AdmZip = require('adm-zip'); const zip = new AdmZip(fp); const xml = zip.readAsText('word/document.xml'); return xml.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,15000); } catch {}
+      return s || `Instala: pip install python-docx  o  npm install mammoth`;
+    }
+
+    case 'docx_generate': {
+      const { content, output, title = 'Documento' } = args;
+      const outEsc = output.replace(/\\/g, '\\\\');
+      const contentEsc = content.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n');
+      const pyScript = `
+try:
+    from docx import Document
+    doc = Document()
+    doc.add_heading('${title}', 0)
+    for line in '${contentEsc}'.split('\\n'):
+        line = line.rstrip()
+        if line.startswith('# '): doc.add_heading(line[2:], 1)
+        elif line.startswith('## '): doc.add_heading(line[3:], 2)
+        elif line.startswith('### '): doc.add_heading(line[4:], 3)
+        elif line.strip(): doc.add_paragraph(line)
+    doc.save(r'${outEsc}')
+    print('DOCX creado: ${outEsc}')
+except ImportError: print('ERROR: pip install python-docx')
+except Exception as e: print(f'ERROR: {e}')
+`;
+      return await tryPython(pyScript).catch(e => e.message);
+    }
+
+    case 'xlsx_read': {
+      const { path: fp, sheet, max_rows = 500 } = args;
+      try {
+        const XLSX = require('xlsx');
+        const wb = XLSX.readFile(fp);
+        const wsName = sheet || wb.SheetNames[0];
+        const ws = wb.Sheets[wsName];
+        const json = XLSX.utils.sheet_to_json(ws, { defval: '' });
+        return `Hoja: ${wsName} (${json.length} filas)\n` + JSON.stringify(json.slice(0, max_rows), null, 2).slice(0, 15000);
+      } catch {}
+      const fpEsc = fp.replace(/\\/g, '\\\\');
+      const sheetArg = sheet ? `'${sheet}'` : 'None';
+      const pyScript = `
+try:
+    import json, openpyxl
+    wb = openpyxl.load_workbook(r'${fpEsc}', data_only=True)
+    ws = wb[${sheetArg}] if ${sheetArg} and ${sheetArg} in wb.sheetnames else wb.active
+    rows = []
+    headers = [str(c.value or '') for c in next(ws.iter_rows(max_row=1))]
+    for row in ws.iter_rows(min_row=2, max_row=${max_rows+1}, values_only=True):
+        rows.append(dict(zip(headers, [str(v) if v is not None else '' for v in row])))
+    print(f'Hoja: {ws.title} ({ws.max_row} filas)')
+    print(json.dumps(rows[:${max_rows}], ensure_ascii=False, indent=2)[:15000])
+except ImportError: print('ERROR: pip install openpyxl')
+except Exception as e: print(f'ERROR: {e}')
+`;
+      return await tryPython(pyScript).catch(e => e.message);
+    }
+
+    case 'xlsx_write': {
+      const { data, output, sheet_name = 'Sheet1' } = args;
+      const outEsc = output.replace(/\\/g, '\\\\');
+      try {
+        const XLSX = require('xlsx');
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.json_to_sheet(data);
+        XLSX.utils.book_append_sheet(wb, ws, sheet_name);
+        XLSX.writeFile(wb, output);
+        return `Excel creado: ${output} (${data.length} filas)`;
+      } catch {}
+      const dataJson = JSON.stringify(data).replace(/'/g, "\\'");
+      const pyScript = `
+try:
+    import json, openpyxl
+    data = json.loads('${dataJson}')
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = '${sheet_name}'
+    if data:
+        headers = list(data[0].keys())
+        ws.append(headers)
+        for row in data: ws.append([row.get(h,'') for h in headers])
+    wb.save(r'${outEsc}')
+    print(f'Excel creado con {len(data)} filas')
+except ImportError: print('ERROR: pip install openpyxl')
+except Exception as e: print(f'ERROR: {e}')
+`;
+      return await tryPython(pyScript).catch(e => e.message);
+    }
+
+    case 'xlsx_query': {
+      const { path: fp, select, where, order_by, limit = 100 } = args;
+      const rawResult = await handleDocTool('xlsx_read', { path: fp, max_rows: 10000 });
+      const jsonMatch = rawResult.match(/\[\s*\{[\s\S]+\]/);
+      if (!jsonMatch) return `No se pudieron leer datos: ${rawResult.slice(0,500)}`;
+      let rows = JSON.parse(jsonMatch[0]);
+      if (where) rows = rows.filter(row => { try { return eval(where); } catch { return true; } });
+      if (select && select.length) rows = rows.map(row => Object.fromEntries(select.map(k => [k, row[k]])));
+      if (order_by) rows.sort((a,b) => String(a[order_by]).localeCompare(String(b[order_by])));
+      return `${rows.slice(0,limit).length} filas:\n` + JSON.stringify(rows.slice(0,limit), null, 2).slice(0,10000);
+    }
+
+    // ── Conversión ──────────────────────────────────────────────────────────
+    case 'doc_convert': {
+      const { input, output, extra_args = '' } = args;
+      const { stdout, stderr } = await ex(`pandoc "${input}" -o "${output}" ${extra_args}`, { timeout: 60000 }).catch(e => ({ stdout:'', stderr: e.message }));
+      return fs.existsSync(output) ? `Convertido: ${output}` : (stderr || stdout || `Error. ¿Pandoc instalado? https://pandoc.org/installing.html`);
+    }
+
+    case 'md_to_pdf': {
+      const { path: mdPath, output, content } = args;
+      let src = mdPath;
+      if (!src && content) { src = `${tmpDir}\\g0d_md_${Date.now()}.md`; fs.writeFileSync(src, content); }
+      if (!src) return 'Proporciona path o content';
+      await ex(`pandoc "${src}" -o "${output}" --pdf-engine=xelatex`, { timeout: 90000 }).catch(() => null);
+      if (fs.existsSync(output)) return `PDF creado: ${output}`;
+      await ex(`pandoc "${src}" -o "${output}" --pdf-engine=wkhtmltopdf`, { timeout: 60000 }).catch(() => null);
+      return fs.existsSync(output) ? `PDF creado: ${output}` : `Error. Instala pandoc + xelatex o wkhtmltopdf`;
+    }
+
+    case 'html_to_pdf': {
+      const { path: htmlPath, output, format = 'A4' } = args;
+      try {
+        const { chromium } = require('playwright');
+        const browser = await chromium.launch();
+        const page = await browser.newPage();
+        if (htmlPath.startsWith('http')) await page.goto(htmlPath, { waitUntil: 'networkidle' });
+        else await page.goto(`file:///${htmlPath.replace(/\\/g,'/')}`, { waitUntil: 'networkidle' });
+        await page.pdf({ path: output, format, printBackground: true });
+        await browser.close();
+        return `PDF creado: ${output}`;
+      } catch (e) {
+        const { stdout } = await ex(`wkhtmltopdf "${htmlPath}" "${output}"`).catch(e2 => ({ stdout: e2.message }));
+        return fs.existsSync(output) ? `PDF creado: ${output}` : `Error: ${e.message}\n${stdout}`;
+      }
+    }
+
+    // ── OCR / Imágenes ──────────────────────────────────────────────────────
+    case 'ocr_image': {
+      const { path: fp, lang = 'eng+spa' } = args;
+      const outBase = `${tmpDir}\\ocr_${Date.now()}`;
+      await ex(`tesseract "${fp}" "${outBase}" -l ${lang}`, { timeout: 60000 }).catch(() => null);
+      const txtFile = outBase + '.txt';
+      if (fs.existsSync(txtFile)) {
+        const text = fs.readFileSync(txtFile, 'utf8');
+        try { fs.unlinkSync(txtFile); } catch {}
+        return text.trim() || 'No se detectó texto';
+      }
+      const fpEsc = fp.replace(/\\/g, '\\\\');
+      const pyScript = `
+try:
+    import pytesseract
+    from PIL import Image
+    img = Image.open(r'${fpEsc}')
+    text = pytesseract.image_to_string(img, lang='${lang}')
+    print(text[:10000])
+except ImportError: print('ERROR: pip install pytesseract Pillow  + instala Tesseract-OCR')
+except Exception as e: print(f'ERROR: {e}')
+`;
+      return await tryPython(pyScript).catch(e => e.message) || `Instala Tesseract: https://github.com/UB-Mannheim/tesseract/wiki`;
+    }
+
+    case 'exif_read': {
+      const { path: fp } = args;
+      const { stdout: s1 } = await ex(`exiftool "${fp}"`).catch(() => ({ stdout: '' }));
+      if (s1.trim()) return s1.slice(0, 5000);
+      const fpEsc = fp.replace(/\\/g, '\\\\');
+      const pyScript = `
+try:
+    from PIL import Image
+    from PIL.ExifTags import TAGS
+    img = Image.open(r'${fpEsc}')
+    exif = img._getexif()
+    if exif:
+        for k, v in exif.items():
+            tag = TAGS.get(k, k)
+            print(f'{tag}: {v}')
+    else:
+        for k,v in img.info.items(): print(f'{k}: {v}')
+    print(f'Formato: {img.format}  Tamano: {img.size}  Modo: {img.mode}')
+except ImportError: print('ERROR: pip install Pillow')
+except Exception as e: print(f'ERROR: {e}')
+`;
+      return await tryPython(pyScript).catch(e => e.message) || 'Sin EXIF. Instala exiftool o pip install Pillow';
+    }
+
+    case 'image_convert': {
+      const { path: fp, output, width, height, quality = 85, format } = args;
+      const fpEsc = fp.replace(/\\/g, '\\\\');
+      const outEsc = output.replace(/\\/g, '\\\\');
+      const resizeCode = (width || height) ? `img = img.resize((${width || 'img.width'}, ${height || 'img.height'}), Image.LANCZOS)` : '';
+      const pyScript = `
+try:
+    from PIL import Image
+    img = Image.open(r'${fpEsc}')
+    ${resizeCode}
+    fmt = '${format || ''}' or img.format or 'PNG'
+    if fmt.upper() == 'JPG': fmt = 'JPEG'
+    img.save(r'${outEsc}', fmt.upper(), quality=${quality}, optimize=True)
+    r2 = Image.open(r'${outEsc}')
+    print(f'Guardado: ${outEsc}  {r2.size[0]}x{r2.size[1]}  {fmt}')
+except ImportError: print('ERROR: pip install Pillow')
+except Exception as e: print(f'ERROR: {e}')
+`;
+      return await tryPython(pyScript).catch(e => e.message);
+    }
+
+    // ── Data / Structured ───────────────────────────────────────────────────
+    case 'csv_read': {
+      const { path: fp, delimiter, max_rows = 500 } = args;
+      const raw = fs.readFileSync(fp, 'utf8');
+      const lines = raw.split(/\r?\n/).filter(Boolean);
+      const sep = delimiter || (raw.includes('\t') ? '\t' : raw.includes(';') ? ';' : ',');
+      const parseRow = (l) => l.split(sep).map(c => c.trim().replace(/^"|"$/g,''));
+      const headers = parseRow(lines[0]);
+      const rows = lines.slice(1, max_rows + 1).map(l => Object.fromEntries(parseRow(l).map((v,i) => [headers[i]||i, v])));
+      return `CSV: ${headers.length} columnas, ${lines.length-1} filas\nColumnas: ${headers.join(', ')}\n` + JSON.stringify(rows.slice(0,20), null, 2).slice(0,8000);
+    }
+
+    case 'csv_query': {
+      const { path: fp, where, select, order_by, limit = 100 } = args;
+      const raw = fs.readFileSync(fp, 'utf8');
+      const lines = raw.split(/\r?\n/).filter(Boolean);
+      const sep = raw.includes('\t') ? '\t' : raw.includes(';') ? ';' : ',';
+      const headers = lines[0].split(sep).map(c => c.trim().replace(/^"|"$/g,''));
+      let rows = lines.slice(1).map(l => Object.fromEntries(l.split(sep).map((v,i) => [headers[i]||i, v.trim().replace(/^"|"$/g,'')])));
+      if (where) rows = rows.filter(row => { try { return eval(where); } catch { return true; } });
+      if (select && select.length) rows = rows.map(row => Object.fromEntries(select.map(k => [k, row[k]])));
+      if (order_by) rows.sort((a,b) => String(a[order_by]).localeCompare(String(b[order_by])));
+      return `${rows.slice(0,limit).length} filas:\n` + JSON.stringify(rows.slice(0,limit), null, 2).slice(0,10000);
+    }
+
+    case 'json_transform': {
+      const { path: fp, data, operation, args: opArgs = {} } = args;
+      let json;
+      if (fp) json = JSON.parse(fs.readFileSync(fp, 'utf8'));
+      else if (data) json = data;
+      else return 'Proporciona path o data';
+      const arr = Array.isArray(json) ? json : [json];
+      let result;
+      switch (operation) {
+        case 'pick':    result = arr.map(o => Object.fromEntries((opArgs.fields||[]).map(k => [k, o[k]]))); break;
+        case 'omit':    result = arr.map(o => { const r={...o}; (opArgs.fields||[]).forEach(k=>delete r[k]); return r; }); break;
+        case 'filter':  result = arr.filter(o => { try { return eval(opArgs.where||'true'); } catch { return true; } }); break;
+        case 'map':     result = arr.map(o => { try { return eval(opArgs.expr||'o'); } catch { return o; } }); break;
+        case 'flatten': result = arr.flat(opArgs.depth||1); break;
+        case 'keys':    result = Array.isArray(json) ? Object.keys(json[0]||{}) : Object.keys(json); break;
+        case 'values':  result = Array.isArray(json) ? Object.values(json[0]||{}) : Object.values(json); break;
+        case 'count':   return String(arr.length);
+        case 'group_by':
+          result = {};
+          arr.forEach(o => { const k=o[opArgs.key]; if(!result[k]) result[k]=[]; result[k].push(o); });
+          break;
+        default: result = json;
+      }
+      return JSON.stringify(result, null, 2).slice(0, 10000);
+    }
+
+    case 'yaml_convert': {
+      const yaml = require('js-yaml');
+      const { path: fp, content, to = 'json' } = args;
+      const raw = fp ? fs.readFileSync(fp, 'utf8') : (content || '');
+      if (!raw.trim()) return 'Proporciona path o content';
+      try {
+        if (to === 'json') return JSON.stringify(yaml.load(raw), null, 2).slice(0, 15000);
+        else return yaml.dump(JSON.parse(raw));
+      } catch (e) { return `Error parseando: ${e.message}`; }
+    }
+
+    case 'xml_parse': {
+      const { path: fp, content, query, to_json } = args;
+      const raw = fp ? fs.readFileSync(fp, 'utf8') : (content || '');
+      if (!raw.trim()) return 'Proporciona path o content';
+      if (to_json) {
+        const obj = {};
+        const tags = [...raw.matchAll(/<(\w+)[^>]*>([^<]*)<\/\1>/g)];
+        tags.forEach(t => { obj[t[1]] = t[2]; });
+        return JSON.stringify(obj, null, 2).slice(0, 10000);
+      }
+      if (query) {
+        const regex = new RegExp(`<${query}[^>]*>([\\s\\S]*?)<\\/${query}>`, 'gi');
+        const matches = [...raw.matchAll(regex)].map(m => m[1].trim());
+        return matches.slice(0,100).join('\n---\n') || `Sin resultados para <${query}>`;
+      }
+      return raw.slice(0, 10000);
+    }
+
+    // ── QR ──────────────────────────────────────────────────────────────────
+    case 'qr_generate': {
+      const { content, output = `${tmpDir}\\qr_${Date.now()}.png`, size = 300 } = args;
+      const outEsc = output.replace(/\\/g, '\\\\');
+      const contentEsc = content.replace(/'/g, "\\'").replace(/\\/g, '\\\\');
+      const pyScript = `
+try:
+    import qrcode
+    qr = qrcode.QRCode(box_size=10, border=4)
+    qr.add_data('${contentEsc}')
+    qr.make(fit=True)
+    img = qr.make_image(fill_color='black', back_color='white')
+    img.save(r'${outEsc}')
+    print('QR generado: ${outEsc}')
+except ImportError: print('ERROR: pip install qrcode[pil]')
+except Exception as e: print(f'ERROR: {e}')
+`;
+      return await tryPython(pyScript).catch(e => e.message);
+    }
+
+    case 'qr_read': {
+      const { path: fp } = args;
+      const fpEsc = fp.replace(/\\/g, '\\\\');
+      const pyScript = `
+try:
+    from pyzbar.pyzbar import decode
+    from PIL import Image
+    img = Image.open(r'${fpEsc}')
+    decoded = decode(img)
+    if decoded:
+        for d in decoded: print(f'Tipo: {d.type}  Dato: {d.data.decode()}')
+    else: print('No se encontro QR/barcode en la imagen')
+except ImportError: print('ERROR: pip install pyzbar Pillow')
+except Exception as e: print(f'ERROR: {e}')
+`;
+      return await tryPython(pyScript).catch(e => e.message);
+    }
+
+    // ── Email / Calendario ──────────────────────────────────────────────────
+    case 'eml_parse': {
+      const { path: fp } = args;
+      const raw = fs.readFileSync(fp, 'latin1');
+      const lines = raw.split(/\r?\n/);
+      const headers = {};
+      let bodyStart = 0;
+      for (let i = 0; i < lines.length; i++) {
+        if (!lines[i].trim()) { bodyStart = i + 1; break; }
+        const m = lines[i].match(/^([\w-]+):\s*(.+)/);
+        if (m) headers[m[1]] = m[2];
+      }
+      const body = lines.slice(bodyStart, bodyStart + 100).join('\n');
+      const attachments = [...raw.matchAll(/filename="([^"]+)"/g)].map(m => m[1]);
+      return [`De:      ${headers['From']||'N/A'}`,`Para:    ${headers['To']||'N/A'}`,`Asunto:  ${headers['Subject']||'N/A'}`,`Fecha:   ${headers['Date']||'N/A'}`,``,`--- Cuerpo ---`,body.slice(0,3000),attachments.length ? `\n--- Adjuntos (${attachments.length}) ---\n${attachments.join('\n')}` : ''].join('\n');
+    }
+
+    case 'ics_parse': {
+      const { path: fp } = args;
+      const raw = fs.readFileSync(fp, 'utf8');
+      const events = [];
+      let ev = null;
+      for (const line of raw.split(/\r?\n/)) {
+        if (line === 'BEGIN:VEVENT') { ev = {}; }
+        else if (line === 'END:VEVENT') { if (ev) events.push(ev); ev = null; }
+        else if (ev) {
+          const [key, ...rest] = line.split(':');
+          const val = rest.join(':').trim();
+          const k = key.split(';')[0];
+          if (['SUMMARY','DTSTART','DTEND','LOCATION','ORGANIZER','DESCRIPTION','STATUS','UID'].includes(k)) ev[k] = val;
+        }
+      }
+      if (!events.length) return 'Sin eventos VEVENT en el .ics';
+      return events.slice(0,20).map(e => `Evento: ${e.SUMMARY||'Sin titulo'}\n  Inicio: ${e.DTSTART}  Fin: ${e.DTEND}\n  Lugar: ${e.LOCATION||'N/A'}\n  Estado: ${e.STATUS||'N/A'}`).join('\n---\n');
+    }
+
+    // ── Archives ────────────────────────────────────────────────────────────
+    case 'archive_list': {
+      const { path: fp } = args;
+      const { stdout: s1 } = await ex(`7z l "${fp}"`).catch(() => ({ stdout: '' }));
+      if (s1.trim()) return s1.slice(0, 8000);
+      const ext = fp.split('.').pop().toLowerCase();
+      if (ext === 'zip') {
+        const { stdout: s2 } = await ex(`powershell -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::OpenRead('${fp}').Entries | Select-Object -ExpandProperty FullName"`).catch(() => ({ stdout: '' }));
+        if (s2.trim()) return s2.slice(0, 8000);
+      }
+      const fpEsc = fp.replace(/\\/g, '\\\\');
+      const pyScript = `
+import zipfile, tarfile
+fp = r'${fpEsc}'
+try:
+    if zipfile.is_zipfile(fp):
+        with zipfile.ZipFile(fp) as z:
+            for i in z.infolist(): print(f'{i.file_size:>12} {i.filename}')
+    elif tarfile.is_tarfile(fp):
+        with tarfile.open(fp) as t:
+            for m in t.getmembers(): print(f'{m.size:>12} {m.name}')
+    else: print('Formato no soportado. Instala 7-Zip.')
+except Exception as e: print(f'ERROR: {e}')
+`;
+      return await tryPython(pyScript).catch(e => e.message) || 'Instala 7-Zip: https://www.7-zip.org/';
+    }
+
+    case 'archive_extract': {
+      const { path: fp, output_dir, password } = args;
+      const dest = output_dir || fp.replace(/\.[^.]+$/, '') + '_extracted';
+      fs.mkdirSync(dest, { recursive: true });
+      const passFlag = password ? `-p"${password}"` : '';
+      const { stdout: s1 } = await ex(`7z x "${fp}" -o"${dest}" -y ${passFlag}`, { timeout: 300000 }).catch(e => ({ stdout: e.message }));
+      if (fs.existsSync(dest) && fs.readdirSync(dest).length) return `Extraido en: ${dest}\n${s1.slice(-300)}`;
+      const { stdout: s2 } = await ex(`powershell -Command "Expand-Archive -Path '${fp}' -DestinationPath '${dest}' -Force"`).catch(e => ({ stdout: e.message }));
+      return `Extraido en: ${dest}\n${s2 || s1}`;
+    }
+
+    case 'archive_create': {
+      const { files, output, password, level = 5 } = args;
+      const fileList = files.map(f => `"${f}"`).join(' ');
+      const passFlag = password ? `-p"${password}"` : '';
+      const ext = output.split('.').pop().toLowerCase();
+      if (['zip','7z'].includes(ext)) {
+        await ex(`7z a -mx${level} ${passFlag} "${output}" ${fileList}`, { timeout: 300000 }).catch(() => null);
+        if (fs.existsSync(output)) return `Archivo creado: ${output}`;
+      }
+      const { stdout: s2 } = await ex(`powershell -Command "Compress-Archive -Path ${files.map(f=>`'${f}'`).join(',')} -DestinationPath '${output}' -Force"`).catch(e => ({ stdout: e.message }));
+      return fs.existsSync(output) ? `Archivo creado: ${output}` : `Error: ${s2}`;
+    }
+
+    // ── Text Processing ─────────────────────────────────────────────────────
+    case 'text_diff': {
+      const { path_a, path_b, text_a, text_b, context = 3 } = args;
+      const a = path_a ? fs.readFileSync(path_a, 'utf8') : (text_a || '');
+      const b = path_b ? fs.readFileSync(path_b, 'utf8') : (text_b || '');
+      const linesA = a.split('\n');
+      const linesB = b.split('\n');
+      const diff = [];
+      const maxLen = Math.max(linesA.length, linesB.length);
+      for (let i = 0; i < maxLen; i++) {
+        if (linesA[i] !== linesB[i]) {
+          diff.push(`@@ linea ${i+1} @@`);
+          for (let c = Math.max(0, i-context); c < Math.min(maxLen, i+context+1); c++) {
+            if (linesA[c] !== linesB[c]) {
+              if (linesA[c] !== undefined) diff.push(`- ${linesA[c]}`);
+              if (linesB[c] !== undefined) diff.push(`+ ${linesB[c]}`);
+            } else { diff.push(`  ${linesA[c] || ''}`); }
+          }
+        }
+      }
+      return diff.length ? diff.slice(0,500).join('\n') : 'Sin diferencias';
+    }
+
+    case 'text_extract': {
+      const { path: fp, pattern, custom_regex, unique = true } = args;
+      const raw = fs.readFileSync(fp, 'utf8');
+      const patterns = {
+        emails:  /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/g,
+        urls:    /https?:\/\/[^\s"'<>]+/g,
+        ips:     /\b(?:\d{1,3}\.){3}\d{1,3}\b/g,
+        phones:  /(?:\+?\d[\s\-.]?){7,15}/g,
+        dates:   /\d{1,4}[\-\/\.]\d{1,2}[\-\/\.]\d{2,4}/g,
+        custom:  custom_regex ? new RegExp(custom_regex, 'g') : null,
+      };
+      const rx = patterns[pattern];
+      if (!rx) return `Patron desconocido. Usa: emails|urls|ips|phones|dates|custom`;
+      let matches = [...raw.matchAll(rx)].map(m => m[0]);
+      if (unique) matches = [...new Set(matches)];
+      return `${matches.length} coincidencias [${pattern}]:\n${matches.slice(0,500).join('\n')}`;
+    }
+
+    case 'encoding_detect': {
+      const { path: fp, convert = false, output } = args;
+      const buf = fs.readFileSync(fp);
+      let encoding = 'unknown';
+      if (buf[0]===0xEF && buf[1]===0xBB && buf[2]===0xBF) encoding = 'UTF-8 BOM';
+      else if (buf[0]===0xFF && buf[1]===0xFE) encoding = 'UTF-16 LE';
+      else if (buf[0]===0xFE && buf[1]===0xFF) encoding = 'UTF-16 BE';
+      else {
+        const hasHigh = buf.some(b => b > 0x7F);
+        if (!hasHigh) encoding = 'ASCII / UTF-8';
+        else { try { buf.toString('utf8'); encoding = 'UTF-8'; } catch { encoding = 'latin1 / Windows-1252'; } }
+      }
+      if (!convert) return `Encoding: ${encoding}\nTamano: ${buf.length} bytes`;
+      const dest = output || fp + '.utf8.txt';
+      const text = buf.toString(encoding.includes('utf') ? 'utf8' : 'latin1');
+      fs.writeFileSync(dest, text, 'utf8');
+      return `Convertido a UTF-8: ${dest}`;
+    }
+
+    case 'template_fill': {
+      const { template, data, output } = args;
+      let tmpl = template;
+      if (tmpl && fs.existsSync(tmpl)) tmpl = fs.readFileSync(tmpl, 'utf8');
+      else if (!tmpl) return 'Proporciona template (ruta o contenido)';
+      let result = tmpl;
+      for (const [k, v] of Object.entries(data)) {
+        result = result.replace(new RegExp(`\\{\\{\\s*${k}\\s*\\}\\}`, 'g'), String(v));
+      }
+      result = result.replace(/\{%\s*for\s+(\w+)\s+in\s+(\w+)\s*%\}([\s\S]*?)\{%\s*endfor\s*%\}/g, (_, item, arr, body) => {
+        const list = data[arr] || [];
+        return list.map(el => body.replace(new RegExp(`\\{\\{\\s*${item}\\s*\\}\\}`, 'g'), String(el))).join('');
+      });
+      if (output) { fs.writeFileSync(output, result); return `Template rellenado: ${output}`; }
+      return result.slice(0, 10000);
+    }
+
+    // ── Script Generation & Execution ───────────────────────────────────────
+    case 'script_gen': {
+      const { task, lang = 'python', output_path, context = '' } = args;
+      const extMap = { python:'py', powershell:'ps1', node:'js', bash:'sh' };
+      const dest = output_path || `${tmpDir}\\g0d_script_${Date.now()}.${extMap[lang]||'py'}`;
+      const prompt = `Genera un script ${lang} que haga: ${task}${context ? '\nContexto: '+context : ''}\nReglas: solo el codigo, funcional, sin bloques markdown, comentarios minimos en español.`;
+      let scriptCode;
+      try { scriptCode = await callHybrid(prompt, 'script_gen'); } catch { scriptCode = `# Script generado para: ${task}\n# Implementa la logica aqui\n`; }
+      const clean = scriptCode.replace(/^```[\w]*\n?/m, '').replace(/```\s*$/m, '').trim();
+      fs.writeFileSync(dest, clean);
+      return `Script generado: ${dest}\n\n${clean.slice(0, 3000)}`;
+    }
+
+    case 'script_run': {
+      const { path: scriptPath, args: scriptArgs = [], timeout_secs = 60 } = args;
+      if (!fs.existsSync(scriptPath)) return `Script no encontrado: ${scriptPath}`;
+      const ext = scriptPath.split('.').pop().toLowerCase();
+      const argsStr = scriptArgs.map(a => `"${a}"`).join(' ');
+      let cmd;
+      switch (ext) {
+        case 'py':  cmd = `python -I "${scriptPath}" ${argsStr}`; break;
+        case 'ps1': cmd = `powershell -ExecutionPolicy Bypass -File "${scriptPath}" ${argsStr}`; break;
+        case 'js':  cmd = `node "${scriptPath}" ${argsStr}`; break;
+        case 'sh':  cmd = `bash "${scriptPath}" ${argsStr}`; break;
+        default: return `Extension no soportada: .${ext}. Usa .py, .ps1, .js, .sh`;
+      }
+      const { stdout, stderr } = await ex(cmd, { timeout: timeout_secs * 1000 }).catch(e => ({ stdout: '', stderr: e.message }));
+      return (stdout + (stderr ? '\nSTDERR:\n' + stderr : '')).slice(0, 10000) || '(sin salida)';
+    }
+
+    default:
+      throw new Error(`Doc tool desconocido: ${name}`);
+  }
+}
+
+
 // ── Protocolo MCP sobre stdio ─────────────────────────────────────────────────
 
 function send(obj) {
@@ -2509,6 +3358,8 @@ rl.on('line', async (line) => {
         response = await handleBrowserTool(name, args || {});
       } else if (MOBILE_TOOL_NAMES.has(name)) {
         response = await handleMobileTool(name, args || {});
+      } else if (DOC_TOOL_NAMES.has(name)) {
+        response = await handleDocTool(name, args || {});
       } else {
         const prompt = buildPrompt(name, args || {});
         response = await callHybrid(prompt, name);

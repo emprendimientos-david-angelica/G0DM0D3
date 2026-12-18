@@ -750,6 +750,45 @@ ${C.bold}Pentest / OSINT / Hacking:${C.reset}
   ${C.cyan}/ios-provisioning <profile>${C.reset}          Analiza .mobileprovision
   ${C.cyan}/ios-resign <ipa> <identity> <profile>${C.reset} Re-firma IPA (script para Mac)
 
+
+  ${C.bold}── Documentos / Archivos ────────────────────────────────────────────────${C.reset}
+  ${C.cyan}/read <ruta> [max_chars]${C.reset}              Lee cualquier archivo (PDF,DOCX,XLSX,CSV,JSON,img...)
+  ${C.cyan}/file-info <ruta>${C.reset}                     Info: tamaño, tipo, hash MD5/SHA256
+  ${C.cyan}/dir-scan <dir> [patron]${C.reset}              Escanea directorio recursivamente
+  ${C.cyan}/pdf-read <ruta> [paginas]${C.reset}            Extrae texto de PDF
+  ${C.cyan}/pdf-merge <out.pdf> <f1> <f2>${C.reset}       Une PDFs
+  ${C.cyan}/pdf-split <in.pdf> <pages> <out.pdf>${C.reset} Extrae páginas de PDF
+  ${C.cyan}/pdf-meta <ruta.pdf>${C.reset}                 Metadata del PDF
+  ${C.cyan}/pdf-protect <in.pdf> <pass>${C.reset}         Protege PDF con contraseña
+  ${C.cyan}/docx-read <ruta.docx>${C.reset}               Lee documento Word
+  ${C.cyan}/docx-gen <out.docx> <titulo> <md>${C.reset}  Genera Word desde Markdown
+  ${C.cyan}/xlsx-read <ruta.xlsx> [hoja]${C.reset}        Lee Excel
+  ${C.cyan}/xlsx-query <ruta> <condicion_js>${C.reset}    Filtra datos Excel con JS
+  ${C.cyan}/convert <input> <output>${C.reset}            Convierte formatos (pandoc)
+  ${C.cyan}/md-to-pdf <in.md> <out.pdf>${C.reset}        Markdown → PDF
+  ${C.cyan}/html-to-pdf <in.html> <out.pdf>${C.reset}    HTML/URL → PDF (Playwright)
+  ${C.cyan}/ocr <imagen> [idioma]${C.reset}              OCR: extrae texto de imagen
+  ${C.cyan}/exif <imagen>${C.reset}                       EXIF metadata de imagen
+  ${C.cyan}/img-convert <in> <out> [w] [h] [q]${C.reset} Convierte/redimensiona imagen
+  ${C.cyan}/csv-read <archivo.csv>${C.reset}              Lee CSV
+  ${C.cyan}/csv-query <archivo> <condicion_js>${C.reset}  Filtra CSV con JS
+  ${C.cyan}/json-transform <archivo> <op>${C.reset}       Transforma JSON: pick|omit|filter|flatten|keys
+  ${C.cyan}/yaml-to-json <archivo>${C.reset}              YAML → JSON
+  ${C.cyan}/xml-parse <archivo> [tag]${C.reset}           Parsea XML/HTML
+  ${C.cyan}/qr-gen <texto> [out.png]${C.reset}           Genera QR code
+  ${C.cyan}/qr-read <imagen>${C.reset}                   Lee QR de imagen
+  ${C.cyan}/eml-parse <archivo.eml>${C.reset}            Parsea email .eml
+  ${C.cyan}/ics-parse <archivo.ics>${C.reset}            Parsea calendario .ics
+  ${C.cyan}/zip-list <archivo>${C.reset}                 Lista contenido ZIP/7z/RAR/tar
+  ${C.cyan}/zip-extract <archivo> [dir] [pass]${C.reset} Descomprime archivo
+  ${C.cyan}/zip-create <out.zip> <f1> <f2>${C.reset}    Crea archivo comprimido
+  ${C.cyan}/diff <arch_a> <arch_b>${C.reset}             Compara dos archivos
+  ${C.cyan}/extract <arch> <patron>${C.reset}             Extrae emails|urls|ips|phones|dates
+  ${C.cyan}/encoding <archivo> [--convert]${C.reset}      Detecta/convierte encoding
+  ${C.cyan}/template <tmpl> <json_vars>${C.reset}         Rellena template con variables
+  ${C.cyan}/script-gen <tarea> [--lang python]${C.reset}  Genera script automatización con IA
+  ${C.cyan}/script-run <script.py|.js|.ps1>${C.reset}    Ejecuta script en disco
+
   ${C.bold}── Bypass ───────────────────────────────────────────────────────────────${C.reset}
   ${C.cyan}/jwt-forge <token> <campo=valor...>${C.reset}   Forja JWT con alg=none
   ${C.cyan}/waf-bypass "<payload>" [waf]${C.reset}         Genera variantes para evadir WAF
@@ -4617,7 +4656,266 @@ ${stdout.slice(0,6000)}` });
     }
 
     // ── Bypass ────────────────────────────────────────────────────────────
-    case '/jwt-forge': {
+    
+    // ── DOC: Smart File Reading ───────────────────────────────────────────────
+    case '/read': {
+      if (!arg) { pl(`${C.red}Uso: /read <ruta_archivo> [max_chars]${C.reset}`); break; }
+      const parts = arg.trim().split(' ');
+      const fp = parts[0];
+      const max_chars = parseInt(parts[1]) || 10000;
+      pl(`${C.cyan}Leyendo: ${fp}${C.reset}`);
+      const r = await callMcpTool('file_read_smart', { path: fp, max_chars });
+      pl(r); break;
+    }
+    case '/file-info': {
+      if (!arg) { pl(`${C.red}Uso: /file-info <ruta>${C.reset}`); break; }
+      const r = await callMcpTool('file_info', { path: arg.trim() });
+      pl(r); break;
+    }
+    case '/dir-scan': {
+      if (!arg) { pl(`${C.red}Uso: /dir-scan <directorio> [pattern] [--no-recursive]${C.reset}`); break; }
+      const parts = arg.trim().split(' ');
+      const dirPath = parts[0];
+      const pattern = parts[1] && !parts[1].startsWith('--') ? parts[1] : undefined;
+      const recursive = !arg.includes('--no-recursive');
+      const r = await callMcpTool('dir_scan', { path: dirPath, pattern, recursive });
+      pl(r); break;
+    }
+
+    // ── DOC: PDF ─────────────────────────────────────────────────────────────
+    case '/pdf-read': {
+      if (!arg) { pl(`${C.red}Uso: /pdf-read <ruta.pdf> [paginas]${C.reset}`); break; }
+      const parts = arg.trim().split(' ');
+      const r = await callMcpTool('pdf_read', { path: parts[0], pages: parts[1] || 'all' });
+      pl(r); break;
+    }
+    case '/pdf-merge': {
+      if (!arg) { pl(`${C.red}Uso: /pdf-merge <output.pdf> <file1.pdf> <file2.pdf> ...${C.reset}`); break; }
+      const parts = arg.trim().split(' ');
+      const output = parts[0]; const files = parts.slice(1);
+      const r = await callMcpTool('pdf_merge', { files, output });
+      pl(r); break;
+    }
+    case '/pdf-split': {
+      if (!arg) { pl(`${C.red}Uso: /pdf-split <input.pdf> <paginas> <output.pdf>  ej: "1-5,8"${C.reset}`); break; }
+      const [fp, pages, output] = arg.trim().split(' ');
+      const r = await callMcpTool('pdf_split', { path: fp, pages, output });
+      pl(r); break;
+    }
+    case '/pdf-meta': {
+      if (!arg) { pl(`${C.red}Uso: /pdf-meta <ruta.pdf>${C.reset}`); break; }
+      const r = await callMcpTool('pdf_metadata', { path: arg.trim() });
+      pl(r); break;
+    }
+    case '/pdf-protect': {
+      if (!arg) { pl(`${C.red}Uso: /pdf-protect <input.pdf> <password> [output.pdf]${C.reset}`); break; }
+      const [fp, password, output] = arg.trim().split(' ');
+      const r = await callMcpTool('pdf_protect', { path: fp, password, output });
+      pl(r); break;
+    }
+    case '/pdf-to-images': {
+      if (!arg) { pl(`${C.red}Uso: /pdf-to-images <ruta.pdf> [output_dir] [png|jpg] [dpi]${C.reset}`); break; }
+      const [fp, output_dir, format = 'png', dpi = '150'] = arg.trim().split(' ');
+      const r = await callMcpTool('pdf_to_images', { path: fp, output_dir, format, dpi: parseInt(dpi) });
+      pl(r); break;
+    }
+
+    // ── DOC: Office ───────────────────────────────────────────────────────────
+    case '/docx-read': {
+      if (!arg) { pl(`${C.red}Uso: /docx-read <ruta.docx>${C.reset}`); break; }
+      const r = await callMcpTool('docx_read', { path: arg.trim() });
+      pl(r); break;
+    }
+    case '/docx-gen': {
+      if (!arg) { pl(`${C.red}Uso: /docx-gen <output.docx> <titulo> <contenido_markdown>${C.reset}`); break; }
+      const idx1 = arg.indexOf(' '); const idx2 = arg.indexOf(' ', idx1+1);
+      const output = arg.slice(0, idx1).trim();
+      const title = arg.slice(idx1+1, idx2).trim();
+      const content = arg.slice(idx2+1).trim();
+      const r = await callMcpTool('docx_generate', { content, output, title });
+      pl(r); break;
+    }
+    case '/xlsx-read': {
+      if (!arg) { pl(`${C.red}Uso: /xlsx-read <ruta.xlsx> [hoja] [max_rows]${C.reset}`); break; }
+      const parts = arg.trim().split(' ');
+      const r = await callMcpTool('xlsx_read', { path: parts[0], sheet: parts[1], max_rows: parseInt(parts[2]) || 500 });
+      pl(r); break;
+    }
+    case '/xlsx-query': {
+      if (!arg) { pl(`${C.red}Uso: /xlsx-query <ruta.xlsx> <condicion_js>  ej: "row.edad > 30"${C.reset}`); break; }
+      const spaceIdx = arg.indexOf(' ');
+      const fp = arg.slice(0, spaceIdx).trim();
+      const where = arg.slice(spaceIdx+1).trim();
+      const r = await callMcpTool('xlsx_query', { path: fp, where, limit: 100 });
+      pl(r); break;
+    }
+
+    // ── DOC: Conversión ───────────────────────────────────────────────────────
+    case '/convert': {
+      if (!arg) { pl(`${C.red}Uso: /convert <input> <output>  (usa pandoc)${C.reset}`); break; }
+      const [input, output] = arg.trim().split(' ');
+      const r = await callMcpTool('doc_convert', { input, output });
+      pl(r); break;
+    }
+    case '/md-to-pdf': {
+      if (!arg) { pl(`${C.red}Uso: /md-to-pdf <input.md> <output.pdf>${C.reset}`); break; }
+      const [path, output] = arg.trim().split(' ');
+      const r = await callMcpTool('md_to_pdf', { path, output });
+      pl(r); break;
+    }
+    case '/html-to-pdf': {
+      if (!arg) { pl(`${C.red}Uso: /html-to-pdf <input.html|URL> <output.pdf>${C.reset}`); break; }
+      const [path, output] = arg.trim().split(' ');
+      const r = await callMcpTool('html_to_pdf', { path, output });
+      pl(r); break;
+    }
+
+    // ── DOC: OCR / Imágenes ───────────────────────────────────────────────────
+    case '/ocr': {
+      if (!arg) { pl(`${C.red}Uso: /ocr <imagen.jpg|png> [idioma: eng|spa|eng+spa]${C.reset}`); break; }
+      const [fp, lang = 'eng+spa'] = arg.trim().split(' ');
+      const r = await callMcpTool('ocr_image', { path: fp, lang });
+      pl(r); break;
+    }
+    case '/exif': {
+      if (!arg) { pl(`${C.red}Uso: /exif <imagen>${C.reset}`); break; }
+      const r = await callMcpTool('exif_read', { path: arg.trim() });
+      pl(r); break;
+    }
+    case '/img-convert': {
+      if (!arg) { pl(`${C.red}Uso: /img-convert <input> <output> [ancho] [alto] [calidad]${C.reset}`); break; }
+      const [fp, output, width, height, quality = '85'] = arg.trim().split(' ');
+      const r = await callMcpTool('image_convert', { path: fp, output, width: parseInt(width)||undefined, height: parseInt(height)||undefined, quality: parseInt(quality) });
+      pl(r); break;
+    }
+
+    // ── DOC: Data ─────────────────────────────────────────────────────────────
+    case '/csv-read': {
+      if (!arg) { pl(`${C.red}Uso: /csv-read <archivo.csv>${C.reset}`); break; }
+      const r = await callMcpTool('csv_read', { path: arg.trim() });
+      pl(r); break;
+    }
+    case '/csv-query': {
+      if (!arg) { pl(`${C.red}Uso: /csv-query <archivo.csv> <condicion>  ej: "row.status === 'active'"${C.reset}`); break; }
+      const spaceIdx = arg.indexOf(' ');
+      const r = await callMcpTool('csv_query', { path: arg.slice(0, spaceIdx).trim(), where: arg.slice(spaceIdx+1).trim(), limit: 100 });
+      pl(r); break;
+    }
+    case '/json-transform': {
+      if (!arg) { pl(`${C.red}Uso: /json-transform <archivo.json> <operacion>  ops: pick|omit|filter|flatten|keys|count|group_by${C.reset}`); break; }
+      const [fp, operation, ...rest] = arg.trim().split(' ');
+      const r = await callMcpTool('json_transform', { path: fp, operation, args: rest.length ? JSON.parse(rest.join(' ')) : {} });
+      pl(r); break;
+    }
+    case '/yaml-to-json': {
+      if (!arg) { pl(`${C.red}Uso: /yaml-to-json <archivo.yaml>${C.reset}`); break; }
+      const r = await callMcpTool('yaml_convert', { path: arg.trim(), to: 'json' });
+      pl(r); break;
+    }
+    case '/xml-parse': {
+      if (!arg) { pl(`${C.red}Uso: /xml-parse <archivo.xml> [tag_query]${C.reset}`); break; }
+      const [fp, query] = arg.trim().split(' ');
+      const r = await callMcpTool('xml_parse', { path: fp, query });
+      pl(r); break;
+    }
+
+    // ── DOC: QR ───────────────────────────────────────────────────────────────
+    case '/qr-gen': {
+      if (!arg) { pl(`${C.red}Uso: /qr-gen <texto_o_url> [output.png]${C.reset}`); break; }
+      const spaceIdx = arg.lastIndexOf(' ');
+      let content = arg.trim(), output;
+      if (spaceIdx > 0 && arg.slice(spaceIdx+1).endsWith('.png')) { content = arg.slice(0, spaceIdx).trim(); output = arg.slice(spaceIdx+1).trim(); }
+      const r = await callMcpTool('qr_generate', { content, output });
+      pl(r); break;
+    }
+    case '/qr-read': {
+      if (!arg) { pl(`${C.red}Uso: /qr-read <imagen.png|jpg>${C.reset}`); break; }
+      const r = await callMcpTool('qr_read', { path: arg.trim() });
+      pl(r); break;
+    }
+
+    // ── DOC: Email / Calendario ───────────────────────────────────────────────
+    case '/eml-parse': {
+      if (!arg) { pl(`${C.red}Uso: /eml-parse <archivo.eml>${C.reset}`); break; }
+      const r = await callMcpTool('eml_parse', { path: arg.trim() });
+      pl(r); break;
+    }
+    case '/ics-parse': {
+      if (!arg) { pl(`${C.red}Uso: /ics-parse <archivo.ics>${C.reset}`); break; }
+      const r = await callMcpTool('ics_parse', { path: arg.trim() });
+      pl(r); break;
+    }
+
+    // ── DOC: Archives ─────────────────────────────────────────────────────────
+    case '/zip-list': {
+      if (!arg) { pl(`${C.red}Uso: /zip-list <archivo.zip|7z|rar|tar>${C.reset}`); break; }
+      const r = await callMcpTool('archive_list', { path: arg.trim() });
+      pl(r); break;
+    }
+    case '/zip-extract': {
+      if (!arg) { pl(`${C.red}Uso: /zip-extract <archivo> [directorio_salida] [password]${C.reset}`); break; }
+      const [fp, output_dir, password] = arg.trim().split(' ');
+      const r = await callMcpTool('archive_extract', { path: fp, output_dir, password });
+      pl(r); break;
+    }
+    case '/zip-create': {
+      if (!arg) { pl(`${C.red}Uso: /zip-create <output.zip> <file1> <file2> ...${C.reset}`); break; }
+      const parts = arg.trim().split(' ');
+      const output = parts[0]; const files = parts.slice(1);
+      const r = await callMcpTool('archive_create', { files, output });
+      pl(r); break;
+    }
+
+    // ── DOC: Text Processing ──────────────────────────────────────────────────
+    case '/diff': {
+      if (!arg) { pl(`${C.red}Uso: /diff <archivo_a> <archivo_b>${C.reset}`); break; }
+      const [path_a, path_b] = arg.trim().split(' ');
+      const r = await callMcpTool('text_diff', { path_a, path_b });
+      pl(r); break;
+    }
+    case '/extract': {
+      if (!arg) { pl(`${C.red}Uso: /extract <archivo> <patron>  patrones: emails|urls|ips|phones|dates${C.reset}`); break; }
+      const [fp, pattern, custom_regex] = arg.trim().split(' ');
+      const r = await callMcpTool('text_extract', { path: fp, pattern: pattern || 'emails', custom_regex });
+      pl(r); break;
+    }
+    case '/encoding': {
+      if (!arg) { pl(`${C.red}Uso: /encoding <archivo> [--convert [output]]${C.reset}`); break; }
+      const parts = arg.trim().split(' ');
+      const fp = parts[0];
+      const convert = parts.includes('--convert');
+      const output = convert ? parts[parts.indexOf('--convert')+1] : undefined;
+      const r = await callMcpTool('encoding_detect', { path: fp, convert, output });
+      pl(r); break;
+    }
+    case '/template': {
+      if (!arg) { pl(`${C.red}Uso: /template <template.txt> <json_variables> [output]${C.reset}`); break; }
+      const spaceIdx = arg.indexOf(' ');
+      const fp = arg.slice(0, spaceIdx).trim();
+      const rest = arg.slice(spaceIdx+1).trim();
+      let data, output;
+      try { data = JSON.parse(rest); } catch { pl(`${C.red}Error: variables deben ser JSON válido${C.reset}`); break; }
+      const r = await callMcpTool('template_fill', { template: fp, data });
+      pl(r); break;
+    }
+
+    // ── DOC: Script Gen/Run ───────────────────────────────────────────────────
+    case '/script-gen': {
+      if (!arg) { pl(`${C.red}Uso: /script-gen <descripcion_tarea> [--lang python|node|ps1|bash] [--out ruta]${C.reset}`); break; }
+      let task = arg, lang = 'python', output_path;
+      const langMatch = arg.match(/--lang\s+(\w+)/); if (langMatch) { lang = langMatch[1]; task = task.replace(langMatch[0], '').trim(); }
+      const outMatch = arg.match(/--out\s+(\S+)/); if (outMatch) { output_path = outMatch[1]; task = task.replace(outMatch[0], '').trim(); }
+      const r = await callMcpTool('script_gen', { task, lang, output_path });
+      pl(r); break;
+    }
+    case '/script-run': {
+      if (!arg) { pl(`${C.red}Uso: /script-run <ruta_script.py|.js|.ps1|.sh> [args...]${C.reset}`); break; }
+      const parts = arg.trim().split(' ');
+      const r = await callMcpTool('script_run', { path: parts[0], args: parts.slice(1) });
+      pl(r); break;
+    }
+
+case '/jwt-forge': {
       if (!arg) { pl(`${C.red}Uso: /jwt-forge <token> <campo=valor> [campo=valor...]\nEjemplo: /jwt-forge eyJ... role=admin sub=1${C.reset}`); break; }
       const parts = arg.split(/\s+/);
       const token = parts[0];
