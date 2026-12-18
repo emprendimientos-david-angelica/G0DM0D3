@@ -1925,6 +1925,33 @@ Devuelve solo el código y una breve explicación de las decisiones de diseño.`
       return `Dame el comando exacto de ${args.os || 'terminal'} para: ${args.task}\n\
 Solo el comando, sin explicaciones innecesarias. Si son varios pasos, dámelos en orden.`;
 
+    case 'serve_web': {
+      const { filepath, port = 9000, test = true } = args;
+      return `Haz lo siguiente para servir un archivo HTML con auto-repair:
+
+1. VALIDAR el archivo: ${filepath}
+   - Verificar que tiene </html> al final
+   - NO debe tener alert() — usar DOM para errores
+   - Encoding UTF-8
+
+2. SI la VALIDACION FALLA:
+   - Reportar específicamente qué está mal
+   - NO intentar servir
+
+3. SI la VALIDACION PASA:
+   - Crear un batch script para servir con: python -m http.server ${port} --bind 127.0.0.1
+   - Guardar como: start-server.bat en la carpeta del archivo
+   - Reportar URL: http://localhost:${port}/$(basename ${filepath})
+
+4. ${test ? `TESTEAR que funciona:
+   - Hacer HTTP GET a http://127.0.0.1:${port}
+   - Verificar que responde HTTP 200
+   - Leer contenido y validar HTML completo
+   - Reportar resultado` : 'NO testear (test=false)'}
+
+Responde en JSON: { validated: bool, error?: string, batch_script?: string, url?: string, test_result?: object }`;
+    }
+
     default:
       return JSON.stringify(args);
   }
