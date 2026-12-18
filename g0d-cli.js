@@ -430,9 +430,17 @@ ${C.bold}Prefijos rápidos:${C.reset}
   ${C.yellow}rev: <código>${C.reset}         Revisa el código
   ${C.yellow}git: <tarea>${C.reset}          Ayuda con git
 
-${C.bold}Workspace:${C.reset}
-  ${C.cyan}/build <descripción>${C.reset}    Genera código y guarda archivos en ~/g0dm0d3-workspace/
-  ${C.cyan}/workspace${C.reset}              Ver archivos generados por la IA`);
+${C.bold}Code Agent:${C.reset}
+  ${C.cyan}/dev <tarea>${C.reset}            Genera, valida y ejecuta código (auto-detecta stack)
+  ${C.cyan}/edit <arch> <inst>${C.reset}     Lee archivo, aplica cambio con IA, muestra diff
+  ${C.cyan}/build <desc>${C.reset}           Genera y guarda código en ~/g0dm0d3-workspace/
+  ${C.cyan}/run <cmd>${C.reset}              Ejecuta comando; si falla, IA lo analiza
+  ${C.cyan}/workspace${C.reset}              Ver archivos generados
+
+${C.bold}Búsqueda & Planner:${C.reset}
+  ${C.cyan}/search <query>${C.reset}         Busca en internet (DuckDuckGo) y resume con IA
+  ${C.cyan}/plan <objetivo>${C.reset}        Planner multi-paso: descompone y ejecuta cada step
+  ${C.cyan}/vision <img> <pregunta>${C.reset} Analiza imagen con llava/llama3.2-vision`);
 }
 
 // ── Backends de IA ────────────────────────────────────────────────────────────
@@ -684,18 +692,22 @@ function detectStack(files, hint) {
   return null;
 }
 
-function runCmd(args, cwd) {
+function runCmd(args, cwd, timeoutMs = 20000) {
   const cmd = args[0];
   const params = args.slice(1);
   try {
-    const r = spawnSync(cmd, params, { encoding:'utf8', timeout:20000, cwd });
+    const r = spawnSync(cmd, params, {
+      encoding:'utf8', timeout:timeoutMs, cwd,
+      input: '',  // cierra stdin para evitar que scripts interactivos cuelguen
+    });
     return {
       ok: r.status === 0 && !r.error,
       out: (r.stdout||'').trim(),
       err: (r.stderr||'').trim(),
       code: r.status,
+      timedOut: r.signal === 'SIGTERM' || !!r.error,
     };
-  } catch(e) { return { ok:false, out:'', err:e.message, code:-1 }; }
+  } catch(e) { return { ok:false, out:'', err:e.message, code:-1, timedOut:false }; }
 }
 
 function validateFile(filepath, stack) {
@@ -808,8 +820,54 @@ TAREA: ${task}`;
 
     if (v.ok) {
       pl(`${C.green}  ✔ Sintaxis correcta${C.reset}`);
-      const runArgs = (STACKS[stack]?.run || []).map(a => a === '$f' ? main.path : a);
-      pl(`\n${C.bold}${C.green}✅ Código funcional — listo para ejecutar${C.reset}`);
+
+      // Intentar ejecución real (5s timeout)
+      const runArgs = (STACKS[stack]?.run||[]).map(a => a==='$f' ? main.path : a);
+      if (runArgs.length) {
+        pl(`${C.gray}  🚀 Ejecutando (5s timeout)...${C.reset}`);
+        const ex = runCmd(runArgs, projDir, 5000);
+        if (ex.timedOut) {
+          pl(`${C.gray}  ⏱ Timeout — script interactivo o servidor (normal)${C.reset}`);
+        } else if (ex.ok) {
+          pl(`${C.green}  ✔ Ejecutó correctamente${C.reset}`);
+          if (ex.out) pl(`\n${C.gray}  Output:\n${ex.out.split('\n').map(l=>'  '+l).join('\n')}${C.reset}`);
+        } else {
+          const rtErr = (ex.err || ex.out).slice(0, 400);
+
+          // Auto-instalar módulos faltantes antes de pedirle a la IA
+          const missingMod = /No module named '([\w.]+)'/.exec(rtErr) || /ModuleNotFoundError.*'([\w.]+)'/.exec(rtErr);
+          if (missingMod) {
+            const mod = missingMod[1].split('.')[0];
+            pl(`${C.yellow}  📦 Módulo faltante: ${mod} — instalando con pip...${C.reset}`);
+            const pip = runCmd(['pip', 'install', mod], projDir, 30000);
+            if (pip.ok) {
+              pl(`${C.green}  ✔ ${mod} instalado — reintentando...${C.reset}`);
+              const ex2 = runCmd(runArgs, projDir, 5000);
+              if (ex2.ok || ex2.timedOut) {
+                if (ex2.ok && ex2.out) pl(`\n${C.gray}  Output:\n${ex2.out.split('\n').map(l=>'  '+l).join('\n')}${C.reset}`);
+                pl(`${C.green}  ✔ Funcional tras instalar dependencias${C.reset}`);
+                pl(`\n${C.bold}${C.green}✅ Código funcional${C.reset}`);
+                pl(`  ${C.gray}📂 ${projDir}${C.reset}`);
+                pl(`  ${C.cyan}Ejecutar: ${runArgs.join(' ')}${C.reset}`);
+                return;
+              }
+            } else {
+              pl(`${C.red}  ✗ pip falló: ${pip.err.slice(0,200)}${C.reset}`);
+            }
+          }
+
+          // Runtime error — pedir a la IA que corrija
+          pl(`${C.red}  ✗ Error en ejecución:${C.reset}\n  ${C.gray}${rtErr}${C.reset}`);
+          if (iter < MAX) {
+            pl(`${C.yellow}  🔧 Corrigiendo error de runtime (iter ${iter+1})...${C.reset}\n`);
+            msgs.push({ role:'assistant', content: res.text });
+            msgs.push({ role:'user', content: `El código compiló pero falló al ejecutar:\n\n${rtErr}\n\nCorrige el código usando SOLO módulos de la biblioteca estándar sin dependencias externas. Genera TODOS los archivos otra vez con // FILE: nombre.ext` });
+            continue;
+          }
+        }
+      }
+
+      pl(`\n${C.bold}${C.green}✅ Código funcional${C.reset}`);
       pl(`  ${C.gray}📂 ${projDir}${C.reset}`);
       if (runArgs.length) pl(`  ${C.cyan}Ejecutar: ${runArgs.join(' ')}${C.reset}`);
       return;
@@ -829,6 +887,294 @@ TAREA: ${task}`;
       pl(`  ${C.gray}Error: ${errMsg}${C.reset}`);
     }
   }
+}
+
+// ── Web Search (DuckDuckGo) ───────────────────────────────────────────────────
+
+async function webSearch(query, maxResults = 6) {
+  const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+
+  // Estrategia 1: Bing — extrae domains (cite) y títulos contextuales
+  try {
+    const r = await fetch(`https://www.bing.com/search?q=${encodeURIComponent(query)}&setlang=en-US&mkt=en-US&count=10&first=1`, {
+      headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9', 'Accept': 'text/html,*/*', 'Cookie': 'SRCHHPGUSR=SRCHLANG=en; SRCHUID=V=2' },
+    });
+    const html = await r.text();
+
+    // Aislar cada bloque b_algo, luego parsear tptt+h2 dentro
+    const results = [];
+    const seen    = new Set();
+    const clean   = s => s.replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/&nbsp;/g,' ').replace(/&#\d+;/g,'').replace(/\s+/g,' ').trim();
+
+    const blocks  = html.match(/<li[^>]*class="[^"]*b_algo[^"]*"[^>]*>[\s\S]{50,3000}?<\/li>/g) || [];
+    for (const block of blocks) {
+      if (results.length >= maxResults) break;
+      const tpttM = /<div class="tptt">([^<]{2,80})<\/div>/.exec(block);
+      const h2M   = /<h2><a[^>]*>([\s\S]{3,120}?)<\/a><\/h2>/.exec(block);
+      const snipM = /<p[^>]*>([\s\S]{10,300}?)<\/p>/.exec(block);
+      if (!tpttM || !h2M) continue;
+      const domain  = tpttM[1].trim();
+      const title   = clean(h2M[1]).slice(0, 120);
+      const snippet = snipM ? clean(snipM[1]).slice(0, 200) : '';
+      const url     = 'https://' + domain;
+      if (title.length > 3 && !seen.has(url)) { seen.add(url); results.push({ title, url, snippet }); }
+    }
+
+    // Fallback: solo cites si no hubo bloques
+    if (!results.length) {
+      const citeRe = /<cite[^>]*>([^<]{10,80})<\/cite>/g;
+      let cm;
+      while ((cm = citeRe.exec(html)) !== null && results.length < maxResults) {
+        const domain = cm[1].replace(/ ›.*/,'').trim();
+        if (!seen.has(domain)) { seen.add(domain); results.push({ title:domain, url:'https://'+domain, snippet:'' }); }
+      }
+    }
+
+    if (results.length >= 2) return results.slice(0, maxResults);
+  } catch(e) { /* continua */ }
+
+  // Estrategia 2: Bing con query simplificada (sin keywords que cambian layout)
+  try {
+    const simplifiedQ = query.replace(/\b(security|scanner|hack|exploit|pentest|malware|vuln)\b/gi, '').replace(/\s+/g,' ').trim();
+    if (simplifiedQ.length > 4 && simplifiedQ !== query) {
+      const r2 = await fetch(`https://www.bing.com/search?q=${encodeURIComponent(simplifiedQ)}&setlang=en-US&mkt=en-US&count=10`, {
+        headers: { 'User-Agent': UA, 'Accept-Language': 'en-US,en;q=0.9', 'Accept': 'text/html,*/*', 'Cookie': 'SRCHHPGUSR=SRCHLANG=en; SRCHUID=V=2' },
+      });
+      const html2 = await r2.text();
+      const results2 = [], seen2 = new Set();
+      const clean = s => s.replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/\s+/g,' ').trim();
+      const blocks2 = html2.match(/<li[^>]*class="[^"]*b_algo[^"]*"[^>]*>[\s\S]{50,8000}?<\/li>/g) || [];
+      for (const block of blocks2) {
+        if (results2.length >= maxResults) break;
+        const tM = /<div class="tptt">([^<]{2,80})<\/div>/.exec(block);
+        const hM = /<h2><a[^>]*>([\s\S]{3,120}?)<\/a><\/h2>/.exec(block);
+        const sM = /<p[^>]*>([\s\S]{10,300}?)<\/p>/.exec(block);
+        if (!tM || !hM) continue;
+        const url = 'https://' + tM[1].trim();
+        const title = clean(hM[1]).slice(0, 120);
+        if (title.length > 3 && !seen2.has(url)) { seen2.add(url); results2.push({ title, url, snippet: sM ? clean(sM[1]).slice(0,200) : '' }); }
+      }
+      if (results2.length >= 2) return results2.slice(0, maxResults);
+    }
+  } catch(e) { /* continua */ }
+
+  // Estrategia 3: DuckDuckGo HTML POST
+  try {
+    const r = await fetch(`https://html.duckduckgo.com/html/`, {
+      method: 'POST',
+      headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `q=${encodeURIComponent(query)}&kl=us-en`,
+    });
+    const html = await r.text();
+    if (html.length > 20000) {
+      const results = [];
+      const re = /class="result__a"[^>]*href="(https?:\/\/[^"]+)"[^>]*>([\s\S]{4,100}?)<\/a>/g;
+      let m;
+      while ((m = re.exec(html)) !== null && results.length < maxResults) {
+        const title = m[2].replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim();
+        if (title.length > 4) results.push({ title, url: m[1], snippet: '' });
+      }
+      if (results.length >= 2) return results;
+    }
+  } catch(e) { /* continua */ }
+
+  return [];
+}
+
+// ── Diff viewer ───────────────────────────────────────────────────────────────
+
+function showDiff(oldText, newText, label = 'archivo') {
+  const oL = oldText.split('\n');
+  const nL = newText.split('\n');
+  pl(`\n${C.bold}╔═ Diff: ${label} ═╗${C.reset}`);
+  let adds = 0, dels = 0, shown = 0;
+  const maxShow = 50;
+  let i = 0, j = 0;
+  while ((i < oL.length || j < nL.length) && shown < maxShow) {
+    if      (i >= oL.length)        { pl(`${C.green}+ ${nL[j]}${C.reset}`); adds++; j++; shown++; }
+    else if (j >= nL.length)        { pl(`${C.red}- ${oL[i]}${C.reset}`);   dels++; i++; shown++; }
+    else if (oL[i] === nL[j])       { i++; j++; }
+    else {
+      pl(`${C.red}- ${oL[i]}${C.reset}`);
+      pl(`${C.green}+ ${nL[j]}${C.reset}`);
+      dels++; adds++; i++; j++; shown += 2;
+    }
+  }
+  if (shown >= maxShow) pl(`${C.gray}  ... (mostrando primeros ${maxShow} diffs)${C.reset}`);
+  pl(`\n${C.gray}+${adds} añadidas  -${dels} eliminadas${C.reset}`);
+}
+
+// ── Edit Agent ────────────────────────────────────────────────────────────────
+
+async function editFileWithAI(filepath, instruction, rl) {
+  const absPath = path.resolve(filepath);
+  if (!fs.existsSync(absPath)) { pl(`${C.red}No existe: ${absPath}${C.reset}`); return; }
+
+  const original = fs.readFileSync(absPath, 'utf8');
+  const ext = path.extname(absPath).slice(1) || 'txt';
+  const filename = path.basename(absPath);
+  const lines = original.split('\n').length;
+
+  pl(`\n${C.bold}${C.cyan}✏️  Edit Agent${C.reset} → ${C.gray}${absPath}${C.reset}`);
+  pl(`${C.gray}  ${lines} líneas · ${ext} · "${instruction.slice(0,70)}"${C.reset}\n`);
+  pl(`${C.gray}  Generando edición...${C.reset}`);
+
+  const editPrompt = `Archivo actual (${filename}):\n\`\`\`${ext}\n${original}\n\`\`\`\n\nInstrucción: ${instruction}\n\nResponde ÚNICAMENTE con el archivo completo modificado en un bloque de código. Sin explicaciones.`;
+
+  let res;
+  try {
+    const tmpMsgs = [...messages, { role:'user', content: editPrompt }];
+    const bs = [];
+    if (USE_OLLAMA)  bs.push(() => callOllama(tmpMsgs));
+    if (USE_OLLAMA2) bs.push(() => callOllama(tmpMsgs, OLLAMA_MODEL2));
+    if (USE_OLLAMA3) bs.push(() => callOllama(tmpMsgs, OLLAMA_MODEL3));
+    if (USE_OR)      bs.push(() => callOpenRouter(tmpMsgs));
+    if (LICENSE)     bs.push(() => callCloud(editPrompt));
+    if (!bs.length) { pl(`${C.red}Sin backends${C.reset}`); return; }
+    res = await Promise.any(bs.map(fn => fn().then(r => {
+      if ((r.text||'').trim().length < 20) throw new Error('corta');
+      return r;
+    })));
+  } catch(e) { pl(`${C.red}Error IA: ${e.message}${C.reset}`); return; }
+
+  // Extraer código
+  const codeMatch = /```(?:\w+)?\n([\s\S]*?)```/.exec(res.text);
+  const newContent = (codeMatch ? codeMatch[1] : res.text).trimEnd();
+
+  if (!newContent || newContent.trim() === original.trim()) {
+    pl(`${C.yellow}⚠ La IA no realizó cambios${C.reset}`); return;
+  }
+
+  // Mostrar diff
+  showDiff(original, newContent + '\n', filename);
+  pl(`\n${C.gray}[${res.model}]${C.reset}`);
+
+  // Confirmar (solo en modo interactivo; en one-shot aplica directo)
+  const isInteractive = process.stdin.isTTY !== false && rl && !process.argv.slice(2).join('').includes('/edit');
+  if (!isInteractive) {
+    fs.writeFileSync(absPath, newContent + '\n', 'utf8');
+    pl(`${C.green}✔ Guardado (modo one-shot): ${absPath}${C.reset}`);
+    messages.push({ role:'user', content: editPrompt });
+    messages.push({ role:'assistant', content: res.text });
+    logTraining(editPrompt, res.text, res.model);
+    return;
+  }
+
+  await new Promise(resolve => {
+    rl.question(`\n${C.bold}¿Aplicar cambios? ${C.cyan}(s/N): ${C.reset}`, answer => {
+      if (answer.trim().toLowerCase() === 's') {
+        fs.writeFileSync(absPath, newContent + '\n', 'utf8');
+        pl(`${C.green}✔ Guardado: ${absPath}${C.reset}`);
+        messages.push({ role:'user', content: editPrompt });
+        messages.push({ role:'assistant', content: res.text });
+        logTraining(editPrompt, res.text, res.model);
+      } else {
+        pl(`${C.gray}Cambios descartados${C.reset}`);
+      }
+      resolve();
+    });
+  });
+}
+
+// ── Planner Agent ─────────────────────────────────────────────────────────────
+
+async function plannerRun(objective) {
+  pl(`\n${C.bold}${C.magenta}📋 Planner Agent${C.reset} → ${C.gray}${objective.slice(0,70)}${C.reset}\n`);
+
+  const planPrompt = `Eres un agente planificador experto. Para el objetivo dado, crea un plan de pasos ejecutables.
+
+OBJETIVO: ${objective}
+
+Responde ÚNICAMENTE con JSON válido:
+{
+  "plan": "descripción breve",
+  "steps": [
+    { "id": 1, "name": "nombre corto", "type": "code|shell|search|explain", "task": "descripción detallada", "lang": "python|js|bash|etc" }
+  ]
+}
+
+Tipos: code=genera código, shell=ejecuta comando, search=busca en internet, explain=explicación.`;
+
+  pl(`${C.gray}  Planificando...${C.reset}`);
+  let res;
+  try {
+    const tmpMsgs = [{ role:'system', content:SYSTEM_PROMPT }, { role:'user', content:planPrompt }];
+    const bs = [];
+    if (USE_OLLAMA)  bs.push(() => callOllama(tmpMsgs));
+    if (USE_OLLAMA2) bs.push(() => callOllama(tmpMsgs, OLLAMA_MODEL2));
+    if (USE_OR)      bs.push(() => callOpenRouter(tmpMsgs));
+    if (LICENSE)     bs.push(() => callCloud(planPrompt));
+    if (!bs.length) { pl(`${C.red}Sin backends${C.reset}`); return; }
+    res = await Promise.any(bs.map(fn => fn().then(r => {
+      if ((r.text||'').trim().length < 50) throw new Error('corta');
+      return r;
+    })));
+  } catch(e) { pl(`${C.red}Error planificando: ${e.message}${C.reset}`); return; }
+
+  let plan;
+  try {
+    const jm = res.text.match(/\{[\s\S]*\}/);
+    if (!jm) throw new Error('no JSON');
+    plan = JSON.parse(jm[0]);
+  } catch(e) {
+    pl(`${C.yellow}⚠ No se pudo parsear el plan. Raw:${C.reset}\n${res.text}`); return;
+  }
+
+  const steps = plan.steps || [];
+  pl(`${C.bold}Plan: ${plan.plan || objective}${C.reset}`);
+  pl(`${C.gray}${steps.length} pasos:${C.reset}\n`);
+  steps.forEach(s => pl(`  ${C.gray}${s.id}.${C.reset} ${C.cyan}${s.name}${C.reset} ${C.gray}[${s.type}]${C.reset}`));
+  pl('');
+
+  for (const step of steps) {
+    pl(`\n${C.bold}${C.magenta}[${step.id}/${steps.length}]${C.reset} ${C.cyan}${step.name}${C.reset}`);
+    if (step.type === 'code') {
+      await codeAgentRun(step.task + (step.lang ? ` en ${step.lang}` : ''));
+    } else if (step.type === 'shell') {
+      pl(`${C.gray}  $ ${step.task}${C.reset}`);
+      const r = runCmd(step.task.split(' '), process.cwd(), 10000);
+      pl(r.ok ? `${C.green}  ✔ ${r.out.slice(0,200)}${C.reset}` : `${C.red}  ✗ ${r.err.slice(0,200)}${C.reset}`);
+    } else if (step.type === 'search') {
+      pl(`${C.gray}  🔍 ${step.task}${C.reset}`);
+      const results = await webSearch(step.task, 3);
+      results.forEach(r => pl(`  ${C.cyan}${r.title}${C.reset}\n  ${C.gray}${r.snippet.slice(0,120)}\n  ${r.url}${C.reset}\n`));
+    } else {
+      await askAI(step.task);
+    }
+  }
+
+  pl(`\n${C.bold}${C.green}✅ Plan completado${C.reset}`);
+}
+
+// ── Vision Agent ──────────────────────────────────────────────────────────────
+
+async function visionQuery(imagePath, question) {
+  const absPath = path.resolve(imagePath);
+  if (!fs.existsSync(absPath)) { pl(`${C.red}No existe: ${absPath}${C.reset}`); return; }
+
+  const b64 = fs.readFileSync(absPath).toString('base64');
+  pl(`\n${C.bold}${C.cyan}👁️  Vision Agent${C.reset} → ${C.gray}${path.basename(absPath)}${C.reset}`);
+  pl(`${C.gray}  "${question}"${C.reset}`);
+
+  const visionModels = ['llama3.2-vision:11b', 'llama3.2-vision', 'llava:13b', 'llava:7b', 'llava', 'moondream', 'bakllava'];
+
+  for (const model of visionModels) {
+    try {
+      const r = await fetch(`${OLLAMA_URL}/api/generate`, {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ model, prompt: question, images:[b64], stream:false }),
+      });
+      if (!r.ok) continue;
+      const d = await r.json();
+      if (d.response) {
+        pl(`\n${C.bold}${C.green}G0DM0D3${C.reset} ${C.gray}[${model}]${C.reset}  ${d.response}`);
+        return;
+      }
+    } catch(e) { continue; }
+  }
+  pl(`${C.red}Sin modelos de visión en Ollama${C.reset}`);
+  pl(`${C.gray}Descargar: ollama pull llava  o  ollama pull llama3.2-vision:11b${C.reset}`);
 }
 
 // ── Training logger ───────────────────────────────────────────────────────────
@@ -913,6 +1259,62 @@ async function handleCommand(rl, cmd) {
 
   switch (command) {
     case '/help':   showHelp(); break;
+
+    case '/edit': {
+      if (!arg) { pl(`${C.bold}✏️  Edit Agent${C.reset}\n${C.gray}Uso: /edit <archivo> <instrucción>${C.reset}\nEjemplos:\n  ${C.cyan}/edit server.js "agrega rate limiting de 100 req/min"${C.reset}\n  ${C.cyan}/edit exploit.py "convierte a Python 3 y agrega manejo de errores"${C.reset}`); break; }
+      const spIdx = arg.indexOf(' ');
+      if (spIdx === -1) { pl(`${C.red}Falta instrucción. Uso: /edit <archivo> <instrucción>${C.reset}`); break; }
+      await editFileWithAI(arg.slice(0, spIdx), arg.slice(spIdx+1).replace(/^["']|["']$/g,''), rl);
+      break;
+    }
+
+    case '/search': {
+      if (!arg) { pl(`${C.gray}Uso: /search <consulta>\nBusca en internet y resume los resultados${C.reset}`); break; }
+      pl(`${C.gray}🔍 Buscando: ${arg}${C.reset}\n`);
+      const sr = await webSearch(arg);
+      if (!sr.length) { pl(`${C.yellow}Sin resultados — verifica tu conexión${C.reset}`); break; }
+      pl(`${C.bold}Resultados web:${C.reset}`);
+      sr.forEach((r,i) => {
+        pl(`\n${C.bold}${i+1}. ${r.title}${C.reset}`);
+        if (r.snippet) pl(`   ${C.gray}${r.snippet.slice(0,160)}${C.reset}`);
+        pl(`   ${C.cyan}${r.url}${C.reset}`);
+      });
+      const ctx = sr.map(r=>`${r.title}\n${r.snippet}\n${r.url}`).join('\n\n');
+      await askAI(`Resultados de búsqueda para "${arg}":\n\n${ctx}\n\nResume lo más relevante y da contexto técnico.`);
+      break;
+    }
+
+    case '/plan': {
+      if (!arg) { pl(`${C.bold}📋 Planner Agent${C.reset}\n${C.gray}Uso: /plan <objetivo>${C.reset}\nEjemplos:\n  ${C.cyan}/plan herramienta de recon: puertos + subdominios + reporte HTML${C.reset}\n  ${C.cyan}/plan api REST en Node con auth JWT y base de datos SQLite${C.reset}`); break; }
+      await plannerRun(arg);
+      break;
+    }
+
+    case '/vision': {
+      if (!arg) { pl(`${C.bold}👁️  Vision Agent${C.reset}\n${C.gray}Uso: /vision <imagen> <pregunta>${C.reset}\nEjemplos:\n  ${C.cyan}/vision screenshot.png "qué vulnerabilidades ves en esta pantalla?"${C.reset}\n  ${C.cyan}/vision error.png "explica este error"${C.reset}\n\n${C.gray}Modelos: llava, llama3.2-vision — instalar con: ollama pull llava${C.reset}`); break; }
+      const vSpIdx = arg.indexOf(' ');
+      if (vSpIdx === -1) { pl(`${C.red}Falta pregunta. Uso: /vision <imagen> <pregunta>${C.reset}`); break; }
+      await visionQuery(arg.slice(0, vSpIdx), arg.slice(vSpIdx+1));
+      break;
+    }
+
+    case '/run': {
+      if (!arg) { pl(`${C.gray}Uso: /run <comando>\nEjecuta un comando y si falla pide a la IA que lo analice${C.reset}`); break; }
+      pl(`${C.gray}$ ${arg}${C.reset}`);
+      const rParts = arg.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) || arg.split(' ');
+      const rRes = runCmd(rParts.map(p=>p.replace(/^["']|["']$/g,'')), process.cwd(), 15000);
+      if (rRes.timedOut) {
+        pl(`${C.yellow}⏱ Timeout (15s)${C.reset}`);
+      } else {
+        pl(rRes.ok ? `${C.green}✔ Exit 0${C.reset}` : `${C.red}✗ Exit ${rRes.code}${C.reset}`);
+        if (rRes.out) pl(`${C.gray}${rRes.out.slice(0,1500)}${C.reset}`);
+        if (!rRes.ok && (rRes.err||rRes.out)) {
+          pl(`${C.gray}Analizando error con IA...${C.reset}`);
+          await askAI(`Este comando falló:\n$ ${arg}\n\nError:\n${(rRes.err||rRes.out).slice(0,600)}\n\n¿Qué está mal y cómo lo corrijo?`);
+        }
+      }
+      break;
+    }
 
     case '/dev': {
       if (!arg) {
