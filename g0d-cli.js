@@ -794,7 +794,22 @@ ${C.bold}Hacking & Pentest:${C.reset}
   ${C.cyan}/payload <tipo>${C.reset}         Genera payloads listos (reverse shell, XSS, SQLi, LFI…)
 
 ${C.bold}Sistema:${C.reset}
-  ${C.cyan}/notify [mensaje]${C.reset}       Notificación del sistema cuando termina una tarea larga`);
+  ${C.cyan}/notify [mensaje]${C.reset}       Notificación del sistema cuando termina una tarea larga
+
+${C.bold}Dev / QA / Build:${C.reset}
+  ${C.cyan}/scaffold <tipo> [nombre]${C.reset}  Genera proyecto completo (next|express|fastapi|react|vue|cli:node|cli:python|flutter|monorepo|electron)
+  ${C.cyan}/gen-tests <archivo>${C.reset}       Genera tests unitarios completos (auto-detecta jest/pytest/go test)
+  ${C.cyan}/ci [github|gitlab|circle]${C.reset} Genera pipeline CI/CD completo y listo para usar
+  ${C.cyan}/release [major|minor|patch]${C.reset} Bump versión + CHANGELOG + git tag + push
+  ${C.cyan}/metrics [ruta]${C.reset}            LOC, funciones, complejidad, distribución por lenguaje
+  ${C.cyan}/dead-code [ruta]${C.reset}          Detecta exports/funciones sin uso externo
+  ${C.cyan}/deps-audit${C.reset}                npm audit + pip check + cargo audit + paquetes desactualizados
+  ${C.cyan}/bundle-analyze${C.reset}            Analiza tamaño del bundle dist/ + sugerencias de optimización
+  ${C.cyan}/e2e <url>${C.reset}                 Genera tests E2E con Playwright/Cypress
+  ${C.cyan}/bench <cmd> [--n N]${C.reset}       Benchmark: P50/P95/P99 en N iteraciones
+  ${C.cyan}/publish [npm|pypi|cargo]${C.reset}  Publica en el registry correspondiente
+  ${C.cyan}/license-check${C.reset}             Verifica licencias de dependencias (GPL vs MIT vs comercial)
+  ${C.cyan}/watch [cmd]${C.reset}               Daemon que re-ejecuta cmd en cada cambio de archivo`);
 }
 
 // ── Backends de IA ────────────────────────────────────────────────────────────
@@ -4325,6 +4340,634 @@ async function handleCommand(rl, cmd) {
       const dr = shellRun(dockerCmd);
       pl(dr.out || dr.err || '(sin output)');
       if (!dr.ok) pl(`${C.red}Exit code no-0${C.reset}`);
+      break;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // ── DEV / QA / BUILD — bloque v3.5 ───────────────────────────────────────
+    // ══════════════════════════════════════════════════════════════════════════
+
+    // ── /scaffold <tipo> [nombre] ─────────────────────────────────────────────
+    case '/scaffold': {
+      const TEMPLATES = {
+        'next':      { label:'Next.js App Router', pm:'npm', deps:'next react react-dom', devDeps:'typescript @types/react @types/node tailwindcss postcss autoprefixer eslint eslint-config-next' },
+        'express':   { label:'Express.js API', pm:'npm', deps:'express cors helmet morgan dotenv', devDeps:'typescript ts-node @types/express nodemon jest ts-jest @types/jest' },
+        'fastapi':   { label:'FastAPI (Python)', pm:'pip', deps:'fastapi uvicorn pydantic python-dotenv', devDeps:'pytest httpx black ruff' },
+        'react':     { label:'React + Vite + TS', pm:'npm', deps:'react react-dom', devDeps:'vite @vitejs/plugin-react typescript @types/react @types/react-dom tailwindcss' },
+        'vue':       { label:'Vue 3 + Vite', pm:'npm', deps:'vue', devDeps:'vite @vitejs/plugin-vue typescript' },
+        'cli:node':  { label:'CLI Node.js', pm:'npm', deps:'chalk commander inquirer', devDeps:'typescript @types/node jest ts-jest' },
+        'cli:python':{ label:'CLI Python', pm:'pip', deps:'click rich typer', devDeps:'pytest black ruff' },
+        'flutter':   { label:'Flutter App', pm:'pub', deps:'flutter_riverpod go_router shared_preferences', devDeps:'flutter_lints build_runner' },
+        'monorepo':  { label:'Monorepo (Turborepo)', pm:'npm', deps:'turbo', devDeps:'typescript eslint prettier' },
+        'electron':  { label:'Electron App', pm:'npm', deps:'electron', devDeps:'electron-builder typescript concurrently' },
+      };
+      const [scaffType, scaffName] = (arg||'').split(/\s+/);
+      if (!scaffType || scaffType === '--help') {
+        pl(`${C.mhi}Scaffolding disponible:${C.reset}`);
+        Object.entries(TEMPLATES).forEach(([k,v]) => pl(`  ${C.cyan}/scaffold ${k}${C.reset} — ${v.label}`));
+        break;
+      }
+      const tpl = TEMPLATES[scaffType];
+      if (!tpl) { pl(`${C.red}Tipo desconocido. Usa /scaffold --help${C.reset}`); break; }
+      const projName = scaffName || `${scaffType.replace(':','-')}-project`;
+      const projDir  = path.join(process.cwd(), projName);
+      pl(`${C.mhi}🏗️  Scaffolding${C.reset} ${C.murl}${tpl.label}${C.reset} → ${C.murl}${projDir}${C.reset}\n`);
+      if (fs.existsSync(projDir)) { pl(`${C.red}Ya existe: ${projDir}${C.reset}`); break; }
+      fs.mkdirSync(projDir, { recursive: true });
+      // Estructura base
+      const dirs = ['src','tests','docs'];
+      dirs.forEach(d => fs.mkdirSync(path.join(projDir, d), { recursive: true }));
+      // .gitignore
+      fs.writeFileSync(path.join(projDir,'.gitignore'), 'node_modules\ndist\nbuild\n.env\n__pycache__\n.venv\n*.pyc\n.DS_Store\n');
+      // .env.example
+      fs.writeFileSync(path.join(projDir,'.env.example'), '# Copia este archivo a .env y completa los valores\nAPP_ENV=development\nPORT=3000\n');
+      // README base
+      fs.writeFileSync(path.join(projDir,'README.md'), `# ${projName}\n\n> Generado con G0DM0D3 · ${tpl.label}\n\n## Setup\n\n\`\`\`bash\n# Instalar dependencias\n${tpl.pm} install\n\n# Correr en desarrollo\n${tpl.pm} run dev\n\n# Tests\n${tpl.pm} test\n\`\`\`\n`);
+      // package.json / pyproject.toml base
+      if (tpl.pm === 'npm') {
+        const pkg = { name: projName, version: '0.1.0', private: true, scripts: { dev: 'ts-node src/index.ts', build: 'tsc', test: 'jest', lint: 'eslint src --ext .ts' } };
+        fs.writeFileSync(path.join(projDir,'package.json'), JSON.stringify(pkg, null, 2));
+      } else if (tpl.pm === 'pip') {
+        fs.writeFileSync(path.join(projDir,'pyproject.toml'), `[project]\nname = "${projName}"\nversion = "0.1.0"\n\n[tool.ruff]\nline-length = 100\n\n[tool.pytest.ini_options]\ntestpaths = ["tests"]\n`);
+        fs.writeFileSync(path.join(projDir,'requirements.txt'), tpl.deps.split(' ').join('\n'));
+        fs.writeFileSync(path.join(projDir,'requirements-dev.txt'), tpl.devDeps.split(' ').join('\n'));
+      }
+      // Archivo principal
+      if (tpl.pm === 'npm') {
+        fs.writeFileSync(path.join(projDir,'src','index.ts'), `// ${projName} — entry point\n\nconst main = async () => {\n  console.log('${projName} running');\n};\n\nmain().catch(console.error);\n`);
+        fs.writeFileSync(path.join(projDir,'tests','index.test.ts'), `describe('${projName}', () => {\n  it('should work', () => {\n    expect(true).toBe(true);\n  });\n});\n`);
+      } else if (tpl.pm === 'pip') {
+        fs.writeFileSync(path.join(projDir,'src','main.py'), `# ${projName} — entry point\n\ndef main():\n    print("${projName} running")\n\nif __name__ == "__main__":\n    main()\n`);
+        fs.writeFileSync(path.join(projDir,'tests','test_main.py'), `from src.main import main\n\ndef test_main():\n    main()  # should not raise\n`);
+      }
+      // IA genera estructura adicional específica del template
+      pl(`${C.mlo}Generando código base con IA…${C.reset}`);
+      await askAI(`Acabo de crear el scaffold para un proyecto ${tpl.label} llamado "${projName}". Genera:
+1. Un src/index.${tpl.pm==='pip'?'py':'ts'} completo y funcional para ${tpl.label}
+2. Un ejemplo de test real (no trivial)
+3. Un Dockerfile multi-stage optimizado
+4. Los comandos exactos para instalar dependencias y arrancar el proyecto
+Sé conciso y directo.`);
+      pl(`\n${C.green}✔ Scaffold creado en ${projDir}${C.reset}`);
+      pl(`${C.mlo}Próximo paso: cd ${projName} && ${tpl.pm} install${C.reset}`);
+      break;
+    }
+
+    // ── /gen-tests <archivo> [--watch] ───────────────────────────────────────
+    case '/gen-tests': {
+      if (!arg) { pl(`${C.mlo}Uso: /gen-tests <archivo>\nEjemplo: /gen-tests src/auth.ts${C.reset}`); break; }
+      const gtFile = path.resolve(arg.trim());
+      if (!fs.existsSync(gtFile)) { pl(`${C.red}Archivo no encontrado: ${gtFile}${C.reset}`); break; }
+      const gtContent = fs.readFileSync(gtFile, 'utf8').slice(0, 6000);
+      const gtExt  = path.extname(gtFile);
+      const gtBase = path.basename(gtFile, gtExt);
+      const gtDir  = path.dirname(gtFile);
+      // Detectar framework de tests
+      const hasCwd = process.cwd();
+      const hasJest   = fs.existsSync(path.join(hasCwd,'node_modules','.bin','jest')) || gtContent.includes('jest');
+      const hasVitest = fs.existsSync(path.join(hasCwd,'node_modules','.bin','vitest'));
+      const hasPytest = shellRun('python -m pytest --version 2>/dev/null').ok;
+      const hasGo     = gtExt === '.go';
+      const framework = hasGo ? 'Go testing' : hasPytest && ['.py'].includes(gtExt) ? 'pytest' : hasVitest ? 'vitest' : 'jest';
+      pl(`${C.mhi}🧪 Generando tests${C.reset} [${C.murl}${framework}${C.reset}] para ${C.murl}${path.relative(hasCwd, gtFile)}${C.reset}\n`);
+      const gtPrompt = `Analiza este código y genera tests COMPLETOS para ${gtBase}${gtExt} usando ${framework}:
+
+\`\`\`${gtExt.slice(1)}
+${gtContent}
+\`\`\`
+
+Genera:
+1. Tests unitarios para CADA función/método/clase exportada
+2. Happy path + edge cases + casos de error
+3. Mocks para dependencias externas (DB, HTTP, FS)
+4. Coverage objetivo: 90%+
+5. El archivo completo listo para guardar como ${gtBase}.test${gtExt} (o ${gtBase}_test${gtExt} para Go)
+
+Incluye SOLO el código del archivo de tests, sin explicaciones extras.`;
+      const gtRes = await callAIRaw([...messages, { role:'user', content: gtPrompt }]);
+      if (gtRes) {
+        pl(renderMarkdown(gtRes.text));
+        // Ofrecer guardar
+        const testPath = hasGo
+          ? path.join(gtDir, `${gtBase}_test${gtExt}`)
+          : path.join(gtDir, `${gtBase}.test${gtExt}`);
+        const saved = await askConfirmDiff(rl, testPath, gtRes.text);
+        if (saved) {
+          fs.writeFileSync(testPath, gtRes.text);
+          pl(`${C.green}✔ Tests guardados en ${path.relative(hasCwd, testPath)}${C.reset}`);
+          pl(`${C.mlo}Corriendo tests…${C.reset}`);
+          const runCmd = hasGo ? `go test ./...` : hasPytest ? `python -m pytest ${testPath} -v` : hasVitest ? `npx vitest run ${testPath}` : `npx jest ${testPath} --no-coverage`;
+          const tr = shellRun(runCmd);
+          pl(tr.out || tr.err);
+          if (tr.ok) pl(`${C.green}✔ Tests pasaron${C.reset}`);
+          else pl(`${C.yellow}⚠ Algunos tests fallaron — revisa y ajusta${C.reset}`);
+        }
+      }
+      break;
+    }
+
+    // ── /ci [github|gitlab|circle|bitbucket] ─────────────────────────────────
+    case '/ci': {
+      const ciPlatform = (arg||'github').toLowerCase().trim();
+      const cwd = process.cwd();
+      // Detectar stack
+      const hasPkg   = fs.existsSync(path.join(cwd,'package.json'));
+      const hasPyProj = fs.existsSync(path.join(cwd,'pyproject.toml')) || fs.existsSync(path.join(cwd,'requirements.txt'));
+      const hasGoMod = fs.existsSync(path.join(cwd,'go.mod'));
+      const hasCargo = fs.existsSync(path.join(cwd,'Cargo.toml'));
+      const hasDocker = fs.existsSync(path.join(cwd,'Dockerfile'));
+      const stack = hasGoMod?'go':hasCargo?'rust':hasPyProj?'python':hasPkg?'node':'unknown';
+      pl(`${C.mhi}⚙️  CI/CD:${C.reset} ${C.murl}${ciPlatform}${C.reset} | stack: ${C.murl}${stack}${C.reset}\n`);
+      const ciPrompt = `Genera un pipeline CI/CD COMPLETO y PRODUCTION-READY para ${ciPlatform} con las siguientes características:
+Stack detectado: ${stack}
+Docker: ${hasDocker?'sí':'no'}
+
+El pipeline debe incluir TODOS estos jobs:
+1. lint — ESLint/ruff/clippy/golangci-lint
+2. test — tests unitarios + coverage report
+3. build — compilar/empaquetar (si aplica)
+4. security — dependency audit + secret scanning (gitleaks o truffleHog)
+5. docker-build — build y push a registry (si hay Dockerfile)
+6. deploy-staging — deploy a staging (placeholder configurable)
+7. deploy-prod — deploy a producción (manual trigger / en tag)
+
+Usa:
+- Cache de dependencias (node_modules, pip, cargo, etc.)
+- Matrix build si aplica (node 18/20, python 3.11/3.12)
+- Artifacts para reportes de tests y coverage
+- Secrets como variables de entorno (\${{ secrets.X }})
+- Branch rules: CI en todo PR, deploy-prod solo en tags v*
+
+Genera el archivo completo listo para guardar. Plataforma: ${ciPlatform}`;
+      const ciRes = await callAIRaw([...messages, { role:'user', content: ciPrompt }]);
+      if (ciRes) {
+        pl(renderMarkdown(ciRes.text));
+        const ciPaths = {
+          github:    '.github/workflows/ci.yml',
+          gitlab:    '.gitlab-ci.yml',
+          circle:    '.circleci/config.yml',
+          bitbucket: 'bitbucket-pipelines.yml',
+        };
+        const ciPath = path.join(cwd, ciPaths[ciPlatform] || '.github/workflows/ci.yml');
+        fs.mkdirSync(path.dirname(ciPath), { recursive: true });
+        // Extraer bloque de código del output
+        const ciCode = ciRes.text.match(/```ya?ml\n?([\s\S]+?)```/)?.[1] || ciRes.text;
+        const saved = await askConfirmDiff(rl, ciPath, ciCode);
+        if (saved) {
+          fs.writeFileSync(ciPath, ciCode);
+          pl(`${C.green}✔ Pipeline guardado en ${path.relative(cwd, ciPath)}${C.reset}`);
+        }
+      }
+      break;
+    }
+
+    // ── /release [major|minor|patch] [--dry-run] ─────────────────────────────
+    case '/release': {
+      const [bumpType, ...relFlags] = (arg||'patch').split(/\s+/);
+      const dryRun = relFlags.includes('--dry-run');
+      const cwd = process.cwd();
+      // Detectar versión actual
+      let currentVer = '0.0.0', verFile = '', verContent = '';
+      if (fs.existsSync(path.join(cwd,'package.json'))) {
+        try { const p = JSON.parse(fs.readFileSync(path.join(cwd,'package.json'),'utf8')); currentVer=p.version||'0.0.0'; verFile='package.json'; verContent=JSON.stringify(p,null,2); } catch {}
+      } else if (fs.existsSync(path.join(cwd,'pyproject.toml'))) {
+        const t = fs.readFileSync(path.join(cwd,'pyproject.toml'),'utf8');
+        currentVer = t.match(/version\s*=\s*"([\d.]+)"/)?.[1] || '0.0.0';
+        verFile = 'pyproject.toml'; verContent = t;
+      } else if (fs.existsSync(path.join(cwd,'Cargo.toml'))) {
+        const t = fs.readFileSync(path.join(cwd,'Cargo.toml'),'utf8');
+        currentVer = t.match(/^version\s*=\s*"([\d.]+)"/m)?.[1] || '0.0.0';
+        verFile = 'Cargo.toml'; verContent = t;
+      }
+      const [ma,mi,pa] = currentVer.split('.').map(Number);
+      const newVer = bumpType==='major' ? `${ma+1}.0.0` : bumpType==='minor' ? `${ma}.${mi+1}.0` : `${ma}.${mi}.${pa+1}`;
+      pl(`${C.mhi}🚀 Release:${C.reset} ${C.mlo}v${currentVer}${C.reset} → ${C.mhi}v${newVer}${C.reset}${dryRun?' (dry-run)':''}\n`);
+      // Generar CHANGELOG con IA
+      const gitLog = shellRun(`git log v${currentVer}..HEAD --oneline 2>/dev/null || git log --oneline -20`).out || 'Sin commits recientes';
+      pl(`${C.mlo}Generando CHANGELOG con IA…${C.reset}`);
+      const changelogRes = await callAIRaw([...messages, {
+        role:'user',
+        content:`Genera un CHANGELOG.md para la versión v${newVer} basado en estos commits:\n\n${gitLog}\n\nFormato: Convencional con secciones: Breaking Changes, Features, Bug Fixes, Performance, Docs. Solo lo que aplique. Formato markdown limpio, fecha de hoy ${new Date().toISOString().split('T')[0]}.`
+      }]);
+      const changelogEntry = changelogRes?.text || `## v${newVer} — ${new Date().toISOString().split('T')[0]}\n\n- Release ${newVer}\n`;
+      pl(renderMarkdown(changelogEntry));
+      if (dryRun) { pl(`${C.yellow}[dry-run] No se aplicaron cambios${C.reset}`); break; }
+      // Aplicar
+      // 1. Bump version file
+      if (verFile === 'package.json') {
+        const pkgObj = JSON.parse(verContent); pkgObj.version = newVer;
+        fs.writeFileSync(path.join(cwd,verFile), JSON.stringify(pkgObj,null,2));
+      } else if (verFile) {
+        fs.writeFileSync(path.join(cwd,verFile), verContent.replace(/version\s*=\s*"[\d.]+"/,`version = "${newVer}"`));
+      }
+      // 2. Prepend CHANGELOG
+      const clPath = path.join(cwd,'CHANGELOG.md');
+      const existing = fs.existsSync(clPath) ? fs.readFileSync(clPath,'utf8') : '';
+      fs.writeFileSync(clPath, changelogEntry + '\n---\n\n' + existing);
+      // 3. Git commit + tag + push
+      const relCmds = [
+        `git add ${verFile||'.'} CHANGELOG.md`,
+        `git commit -m "chore: release v${newVer}"`,
+        `git tag v${newVer}`,
+        `git push`,
+        `git push --tags`,
+      ];
+      for (const cmd of relCmds) {
+        pl(`${C.mlo}▶ ${cmd}${C.reset}`);
+        const r = shellRun(cmd);
+        if (!r.ok) { pl(`${C.red}Falló: ${r.err}${C.reset}`); break; }
+      }
+      pl(`\n${C.green}✔ Releaseado v${newVer} con tag y push${C.reset}`);
+      // 4. Detectar si hay npm/pypi publish
+      const hasPkg2 = fs.existsSync(path.join(cwd,'package.json'));
+      const hasPyP  = fs.existsSync(path.join(cwd,'pyproject.toml'));
+      if (hasPkg2) pl(`${C.mlo}Próximo: npm publish${C.reset}`);
+      if (hasPyP)  pl(`${C.mlo}Próximo: python -m build && twine upload dist/*${C.reset}`);
+      break;
+    }
+
+    // ── /metrics [ruta] ───────────────────────────────────────────────────────
+    case '/metrics': {
+      const metDir = arg ? path.resolve(arg) : process.cwd();
+      pl(`${C.mhi}📊 Métricas:${C.reset} ${C.murl}${metDir}${C.reset}\n`);
+      const ignM = ['node_modules','.git','dist','build','__pycache__','.venv','venv','coverage'];
+      const metExt = /\.(js|ts|jsx|tsx|py|go|rs|java|cpp|c|cs|rb|php)$/;
+      let totalFiles=0, totalLines=0, totalFuncs=0, totalClasses=0, maxFile={lines:0,name:''};
+      const byLang = {};
+      const bigFiles = [];
+      function walkMetrics(dir, depth=0) {
+        if (depth>5) return;
+        try {
+          for (const ent of fs.readdirSync(dir,{withFileTypes:true})) {
+            if (ignM.includes(ent.name)) continue;
+            const full = path.join(dir,ent.name);
+            if (ent.isDirectory()) { walkMetrics(full,depth+1); continue; }
+            if (!metExt.test(ent.name)) continue;
+            const ext = path.extname(ent.name).slice(1)||'other';
+            const src = fs.readFileSync(full,'utf8');
+            const lines = src.split('\n').length;
+            const funcs = (src.match(/\b(function |def |fn |func |\w+\s*\(.*\)\s*{|\w+\s*=\s*\(.*\)\s*=>)/g)||[]).length;
+            const classes= (src.match(/\b(class |struct |interface )\w/g)||[]).length;
+            totalFiles++; totalLines+=lines; totalFuncs+=funcs; totalClasses+=classes;
+            if (!byLang[ext]) byLang[ext]={files:0,lines:0,funcs:0};
+            byLang[ext].files++; byLang[ext].lines+=lines; byLang[ext].funcs+=funcs;
+            if (lines > maxFile.lines) maxFile={lines,name:path.relative(metDir,full)};
+            if (lines>300) bigFiles.push({name:path.relative(metDir,full),lines});
+          }
+        } catch {}
+      }
+      walkMetrics(metDir);
+      pl(`${C.mhi}Totales:${C.reset}`);
+      pl(`  ${C.cyan}Archivos:${C.reset}  ${totalFiles}`);
+      pl(`  ${C.cyan}Líneas:${C.reset}    ${totalLines.toLocaleString()}`);
+      pl(`  ${C.cyan}Funciones:${C.reset} ~${totalFuncs}`);
+      pl(`  ${C.cyan}Clases:${C.reset}    ~${totalClasses}`);
+      pl(`  ${C.cyan}Avg LOC/f:${C.reset} ~${totalFuncs?Math.round(totalLines/totalFuncs):'-'}`);
+      pl(`\n${C.mhi}Por lenguaje:${C.reset}`);
+      Object.entries(byLang).sort((a,b)=>b[1].lines-a[1].lines).forEach(([lang,s])=>{
+        const bar = '█'.repeat(Math.min(20,Math.round(s.lines/Math.max(totalLines,1)*40)));
+        pl(`  ${C.cyan}${lang.padEnd(6)}${C.reset} ${bar} ${s.files}f / ${s.lines.toLocaleString()} LOC`);
+      });
+      if (bigFiles.length) {
+        pl(`\n${C.yellow}Archivos grandes (>300 LOC):${C.reset}`);
+        bigFiles.sort((a,b)=>b.lines-a.lines).slice(0,10).forEach(f=>pl(`  ${C.murl}${f.name}${C.reset} — ${f.lines} líneas`));
+      }
+      pl(`\n${C.mhi}Archivo más grande:${C.reset} ${maxFile.name} (${maxFile.lines} LOC)`);
+      break;
+    }
+
+    // ── /dead-code [ruta] ─────────────────────────────────────────────────────
+    case '/dead-code': {
+      const dcDir = arg ? path.resolve(arg) : process.cwd();
+      pl(`${C.mhi}☠️  Dead Code:${C.reset} ${C.murl}${dcDir}${C.reset}\n`);
+      const ignDC = ['node_modules','.git','dist','build','__pycache__','.venv'];
+      // Recopilar todos los exports/defs y sus usos
+      const defs = {}, refs = {};
+      function walkDC(dir, depth=0) {
+        if (depth>5) return;
+        try {
+          for (const ent of fs.readdirSync(dir,{withFileTypes:true})) {
+            if (ignDC.includes(ent.name)) continue;
+            const full = path.join(dir,ent.name);
+            if (ent.isDirectory()) { walkDC(full,depth+1); continue; }
+            if (!/\.(js|ts|jsx|tsx|py)$/.test(ent.name)) continue;
+            const src = fs.readFileSync(full,'utf8');
+            const rel = path.relative(dcDir,full);
+            // Detectar exports
+            const exportMatches = src.matchAll(/export\s+(?:const|function|class|type|interface)\s+(\w+)/g);
+            for (const m of exportMatches) { defs[m[1]] = (defs[m[1]]||[]).concat(rel); }
+            // Python defs
+            const pyDefs = src.matchAll(/^def (\w+)|^class (\w+)/gm);
+            for (const m of pyDefs) { const n=m[1]||m[2]; defs[n]=(defs[n]||[]).concat(rel); }
+            // Count references
+            for (const name of Object.keys(defs)) {
+              const re = new RegExp(`\\b${name}\\b`, 'g');
+              const count = (src.match(re)||[]).length;
+              refs[name] = (refs[name]||0) + count;
+            }
+          }
+        } catch {}
+      }
+      walkDC(dcDir);
+      // Candidatos: definidos pero usados ≤1 vez (solo en su propia definición)
+      const candidates = Object.entries(defs).filter(([name])=>(refs[name]||0)<=1).map(([name,files])=>({name,files}));
+      if (!candidates.length) {
+        pl(`${C.green}✔ No se detectó código muerto obvio${C.reset}`);
+      } else {
+        pl(`${C.yellow}⚠ ${candidates.length} posibles símbolos sin uso externo:${C.reset}\n`);
+        candidates.slice(0,30).forEach(c=>{
+          pl(`  ${C.red}${c.name}${C.reset} — ${C.murl}${c.files[0]}${C.reset}`);
+        });
+        if (candidates.length>30) pl(`  ${C.mlo}... y ${candidates.length-30} más${C.reset}`);
+        pl(`\n${C.mlo}Nota: Verifica antes de eliminar — puede haber usos dinámicos o re-exports${C.reset}`);
+        await askAI(`Estos símbolos parecen sin uso en el proyecto: ${candidates.slice(0,15).map(c=>c.name).join(', ')}. Analiza cuáles son probablemente código muerto real vs cuáles podrían tener usos dinámicos (reflection, string interpolation, dynamic imports). Da una lista priorizada de los que se pueden eliminar con seguridad.`);
+      }
+      break;
+    }
+
+    // ── /deps-audit ───────────────────────────────────────────────────────────
+    case '/deps-audit': {
+      const cwd = process.cwd();
+      pl(`${C.mhi}🔒 Dependency Audit:${C.reset} ${C.murl}${cwd}${C.reset}\n`);
+      const auditResults = [];
+      if (fs.existsSync(path.join(cwd,'package.json'))) {
+        pl(`${C.mlo}npm audit…${C.reset}`);
+        const r = shellRun('npm audit --json 2>/dev/null');
+        try {
+          const d = JSON.parse(r.out);
+          const vulns = d.metadata?.vulnerabilities || {};
+          auditResults.push(`npm: critical=${vulns.critical||0}, high=${vulns.high||0}, moderate=${vulns.moderate||0}, low=${vulns.low||0}`);
+          if ((vulns.critical||0)+(vulns.high||0) > 0) pl(`${C.red}⚠ npm: ${vulns.critical||0} critical, ${vulns.high||0} high${C.reset}`);
+          else pl(`${C.green}✔ npm: sin vulnerabilidades críticas${C.reset}`);
+        } catch { pl(`${C.mlo}${r.out.slice(0,300)}${C.reset}`); }
+        // outdated
+        pl(`${C.mlo}npm outdated…${C.reset}`);
+        const od = shellRun('npm outdated --json 2>/dev/null');
+        try {
+          const outdated = JSON.parse(od.out||'{}');
+          const count = Object.keys(outdated).length;
+          if (count) {
+            pl(`${C.yellow}${count} paquetes desactualizados:${C.reset}`);
+            Object.entries(outdated).slice(0,10).forEach(([k,v])=>
+              pl(`  ${C.murl}${k}${C.reset}: ${v.current} → ${C.mhi}${v.latest}${C.reset}`));
+            if (count>10) pl(`  ${C.mlo}... y ${count-10} más${C.reset}`);
+          }
+        } catch {}
+      }
+      if (fs.existsSync(path.join(cwd,'requirements.txt'))) {
+        pl(`${C.mlo}pip check…${C.reset}`);
+        const r = shellRun('pip check 2>/dev/null');
+        pl(r.ok ? `${C.green}✔ pip: sin conflictos${C.reset}` : `${C.yellow}${r.out.slice(0,300)}${C.reset}`);
+        pl(`${C.mlo}safety check (si disponible)…${C.reset}`);
+        const sr = shellRun('safety check --json 2>/dev/null');
+        if (sr.ok) { try { const d=JSON.parse(sr.out); if(d.length) pl(`${C.red}⚠ safety: ${d.length} vulnerabilidades${C.reset}`); } catch {} }
+      }
+      if (fs.existsSync(path.join(cwd,'Cargo.toml'))) {
+        pl(`${C.mlo}cargo audit…${C.reset}`);
+        const r = shellRun('cargo audit 2>/dev/null');
+        pl(r.ok ? `${C.green}✔ cargo: sin vulnerabilidades${C.reset}` : `${C.yellow}${r.out.slice(0,500)}${C.reset}`);
+      }
+      if (fs.existsSync(path.join(cwd,'go.mod'))) {
+        pl(`${C.mlo}govulncheck…${C.reset}`);
+        const r = shellRun('govulncheck ./... 2>/dev/null');
+        pl(r.ok ? `${C.green}✔ go: sin vulnerabilidades${C.reset}` : `${C.yellow}${r.out.slice(0,500)}${C.reset}`);
+      }
+      break;
+    }
+
+    // ── /bundle-analyze [ruta] ────────────────────────────────────────────────
+    case '/bundle-analyze': {
+      const cwd = process.cwd();
+      pl(`${C.mhi}📦 Bundle Analysis:${C.reset} ${C.murl}${cwd}${C.reset}\n`);
+      const distDirs = ['dist','build','.next','out','public'].filter(d=>fs.existsSync(path.join(cwd,d)));
+      if (!distDirs.length) {
+        pl(`${C.yellow}No se encontró carpeta dist/build. Compila primero.${C.reset}`);
+        break;
+      }
+      let totalSize=0; const files=[];
+      function walkBundle(dir) {
+        try {
+          for (const ent of fs.readdirSync(dir,{withFileTypes:true})) {
+            const full = path.join(dir,ent.name);
+            if (ent.isDirectory()) { walkBundle(full); continue; }
+            const size = fs.statSync(full).size;
+            totalSize+=size;
+            if (/\.(js|css|html|wasm)$/.test(ent.name)) files.push({path:path.relative(cwd,full),size});
+          }
+        } catch {}
+      }
+      distDirs.forEach(d=>walkBundle(path.join(cwd,d)));
+      files.sort((a,b)=>b.size-a.size);
+      const fmt = b => b>1048576?`${(b/1048576).toFixed(1)}MB`:b>1024?`${(b/1024).toFixed(0)}KB`:`${b}B`;
+      pl(`${C.mhi}Total bundle:${C.reset} ${C.mhi}${fmt(totalSize)}${C.reset}\n`);
+      pl(`${C.mhi}Archivos más grandes:${C.reset}`);
+      files.slice(0,15).forEach(f=>{
+        const bar='█'.repeat(Math.min(25,Math.round(f.size/Math.max(files[0].size,1)*25)));
+        const warn = f.size>500000?C.red:f.size>200000?C.yellow:C.green;
+        pl(`  ${warn}${bar}${C.reset} ${fmt(f.size).padStart(7)}  ${C.murl}${f.path}${C.reset}`);
+      });
+      const jsTotal = files.filter(f=>f.path.endsWith('.js')).reduce((a,f)=>a+f.size,0);
+      const cssTotal= files.filter(f=>f.path.endsWith('.css')).reduce((a,f)=>a+f.size,0);
+      pl(`\n${C.cyan}JS total:${C.reset}  ${fmt(jsTotal)}`);
+      pl(`${C.cyan}CSS total:${C.reset} ${fmt(cssTotal)}`);
+      await askAI(`Resultados del análisis de bundle:\n${files.slice(0,10).map(f=>`${f.path}: ${fmt(f.size)}`).join('\n')}\nTotal: ${fmt(totalSize)}\n\nSugiere optimizaciones concretas: code splitting, lazy loading, tree shaking, compresión. Prioriza por impacto.`);
+      break;
+    }
+
+    // ── /e2e <url> [--playwright|--cypress] ──────────────────────────────────
+    case '/e2e': {
+      const [e2eUrl, ...e2eFlags] = (arg||'').split(/\s+/);
+      const e2eLib = e2eFlags.includes('--cypress') ? 'cypress' : 'playwright';
+      if (!e2eUrl) { pl(`${C.mlo}Uso: /e2e <url> [--playwright|--cypress]\nEjemplo: /e2e http://localhost:3000${C.reset}`); break; }
+      pl(`${C.mhi}🎭 E2E Tests:${C.reset} ${C.murl}${e2eUrl}${C.reset} [${e2eLib}]\n`);
+      // Intentar leer el HTML para entender la estructura
+      pl(`${C.mlo}Analizando estructura de la app…${C.reset}`);
+      const pageHtml = shellRun(`curl -sL --max-time 8 "${e2eUrl}" 2>/dev/null`).out?.slice(0,3000) || 'No se pudo obtener el HTML';
+      await askAI(`Genera tests E2E completos con ${e2eLib} para esta URL: ${e2eUrl}
+
+HTML de la página (primeros 3000 chars):
+\`\`\`html
+${pageHtml}
+\`\`\`
+
+Genera:
+1. Tests de flujos principales (login, navegación, formularios si hay)
+2. Tests de accesibilidad básicos
+3. Test de responsive (mobile/desktop)
+4. Test de performance (LCP < 2.5s)
+5. Test de errores (404, timeout)
+6. Configuración completa del proyecto (${e2eLib}.config.ts/js)
+7. package.json scripts para correr los tests
+
+Código completo listo para usar.`);
+      break;
+    }
+
+    // ── /bench <comando|archivo> [--n <iteraciones>] ─────────────────────────
+    case '/bench': {
+      if (!arg) { pl(`${C.mlo}Uso: /bench <comando> [--n 10]\nEjemplo: /bench "node script.js" --n 20${C.reset}`); break; }
+      const benchArgs = arg.match(/--n\s+(\d+)/);
+      const benchN = benchArgs ? parseInt(benchArgs[1]) : 10;
+      const benchCmd = arg.replace(/--n\s+\d+/,'').trim();
+      pl(`${C.mhi}⚡ Benchmark:${C.reset} ${C.murl}${benchCmd}${C.reset} × ${benchN}\n`);
+      const times = [];
+      for (let i=0; i<benchN; i++) {
+        const t0 = Date.now();
+        shellRun(benchCmd);
+        times.push(Date.now()-t0);
+        process.stdout.write(`\r  ${C.mlo}${i+1}/${benchN}${C.reset}`);
+      }
+      process.stdout.write('\n');
+      times.sort((a,b)=>a-b);
+      const avg = times.reduce((a,b)=>a+b,0)/times.length;
+      const p50 = times[Math.floor(times.length*0.50)];
+      const p95 = times[Math.floor(times.length*0.95)];
+      const p99 = times[Math.floor(times.length*0.99)]||times[times.length-1];
+      pl(`\n${C.mhi}Resultados (${benchN} iteraciones):${C.reset}`);
+      pl(`  ${C.cyan}Min:${C.reset}  ${times[0]}ms`);
+      pl(`  ${C.cyan}Avg:${C.reset}  ${Math.round(avg)}ms`);
+      pl(`  ${C.cyan}P50:${C.reset}  ${p50}ms`);
+      pl(`  ${C.cyan}P95:${C.reset}  ${p95}ms`);
+      pl(`  ${C.cyan}P99:${C.reset}  ${p99}ms`);
+      pl(`  ${C.cyan}Max:${C.reset}  ${times[times.length-1]}ms`);
+      if (p95 > avg*3) pl(`${C.yellow}⚠ Alta varianza — P95 es ${Math.round(p95/avg)}x el promedio${C.reset}`);
+      break;
+    }
+
+    // ── /publish [npm|pypi|cargo|docker] ─────────────────────────────────────
+    case '/publish': {
+      const registry = (arg||'').trim().toLowerCase() || 'auto';
+      const cwd = process.cwd();
+      // Auto-detect
+      const hasPkg3  = fs.existsSync(path.join(cwd,'package.json'));
+      const hasPyP2  = fs.existsSync(path.join(cwd,'pyproject.toml'));
+      const hasCargo2= fs.existsSync(path.join(cwd,'Cargo.toml'));
+      const autoReg  = registry==='auto' ? (hasPyP2?'pypi':hasCargo2?'cargo':hasPkg3?'npm':'npm') : registry;
+      pl(`${C.mhi}📤 Publish:${C.reset} ${C.murl}${autoReg}${C.reset}\n`);
+      if (autoReg==='npm') {
+        pl(`${C.mlo}Verificando login…${C.reset}`);
+        const whoami = shellRun('npm whoami 2>/dev/null');
+        if (!whoami.ok) { pl(`${C.red}No autenticado en npm. Corre: npm login${C.reset}`); break; }
+        pl(`${C.mlo}Logged in as: ${whoami.out.trim()}${C.reset}`);
+        pl(`${C.mlo}Corriendo tests antes de publicar…${C.reset}`);
+        const testR = shellRun('npm test 2>/dev/null');
+        if (!testR.ok) { pl(`${C.red}Tests fallaron — aborta publish${C.reset}`); break; }
+        pl(`${C.green}✔ Tests OK${C.reset}`);
+        pl(`${C.mlo}npm build…${C.reset}`);
+        shellRun('npm run build 2>/dev/null');
+        pl(`${C.mlo}npm publish…${C.reset}`);
+        const pubR = shellRun('npm publish --access public 2>&1');
+        pl(pubR.ok ? `${C.green}✔ Publicado en npm${C.reset}` : `${C.red}${pubR.out||pubR.err}${C.reset}`);
+      } else if (autoReg==='pypi') {
+        pl(`${C.mlo}Instrucciones para PyPI:${C.reset}`);
+        pl(`${C.murl}python -m build${C.reset}  — genera dist/`);
+        pl(`${C.murl}twine check dist/*${C.reset}  — valida el package`);
+        pl(`${C.murl}twine upload dist/*${C.reset}  — publica (requiere API token en ~/.pypirc)`);
+        const buildR = shellRun('python -m build 2>&1');
+        if (buildR.ok) pl(`${C.green}✔ Build OK — corre twine upload dist/* para publicar${C.reset}`);
+        else pl(`${C.yellow}pip install build twine primero${C.reset}`);
+      } else if (autoReg==='cargo') {
+        const pubR = shellRun('cargo publish --dry-run 2>&1');
+        pl(pubR.ok ? `${C.mlo}dry-run OK — corre cargo publish para publicar en crates.io${C.reset}` : `${C.yellow}${pubR.out.slice(0,300)}${C.reset}`);
+      } else if (autoReg==='docker') {
+        await askAI(`Genera los comandos exactos para publicar esta imagen Docker en Docker Hub y en GitHub Container Registry (ghcr.io). Incluye los pasos de autenticación, tagging y push.`);
+      }
+      break;
+    }
+
+    // ── /license-check ───────────────────────────────────────────────────────
+    case '/license-check': {
+      const cwd = process.cwd();
+      pl(`${C.mhi}⚖️  License Check:${C.reset} ${C.murl}${cwd}${C.reset}\n`);
+      let licenseData = '';
+      if (fs.existsSync(path.join(cwd,'node_modules'))) {
+        const r = shellRun('npx license-checker --summary --json 2>/dev/null');
+        if (r.ok) {
+          try {
+            const d = JSON.parse(r.out);
+            const counts = {};
+            Object.values(d).forEach(v=>{ const lic=v.licenses||'Unknown'; counts[lic]=(counts[lic]||0)+1; });
+            pl(`${C.mhi}Licencias en node_modules:${C.reset}`);
+            Object.entries(counts).sort((a,b)=>b[1]-a[1]).forEach(([lic,n])=>{
+              const warn = /GPL|AGPL|LGPL/.test(lic)?C.red:/MIT|ISC|Apache|BSD/.test(lic)?C.green:C.yellow;
+              pl(`  ${warn}${lic}${C.reset}: ${n} paquetes`);
+            });
+            const gpl = Object.entries(counts).filter(([k])=>/^GPL/.test(k));
+            if (gpl.length) pl(`\n${C.red}⚠ Dependencias GPL detectadas — revisar compatibilidad con tu licencia${C.reset}`);
+            licenseData = JSON.stringify(counts);
+          } catch { pl(`${C.mlo}${r.out.slice(0,500)}${C.reset}`); }
+        } else {
+          pl(`${C.yellow}npm install license-checker -g para análisis detallado${C.reset}`);
+        }
+      }
+      if (fs.existsSync(path.join(cwd,'requirements.txt'))) {
+        const r = shellRun('pip-licenses --format=json 2>/dev/null');
+        if (r.ok) {
+          try {
+            const d = JSON.parse(r.out);
+            const counts={};
+            d.forEach(v=>{ counts[v.License]=(counts[v.License]||0)+1; });
+            pl(`${C.mhi}Licencias Python:${C.reset}`);
+            Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,10).forEach(([lic,n])=>pl(`  ${C.murl}${lic}${C.reset}: ${n}`));
+          } catch {}
+        }
+      }
+      await askAI(`Resumen de licencias del proyecto: ${licenseData||'ver salida arriba'}. Explica: 1) Qué licencias son compatibles entre sí y con uso comercial, 2) Cuáles requieren copyleft/disclosure, 3) Recomendaciones según si es un proyecto open-source o comercial.`);
+      break;
+    }
+
+    // ── /watch [cmd] — modo daemon ────────────────────────────────────────────
+    case '/watch': {
+      const watchCmd = arg?.trim();
+      const cwd = process.cwd();
+      pl(`${C.mhi}👁️  Watch mode:${C.reset} ${watchCmd||'auto'}\n`);
+      // Detectar comando de test/lint automático
+      const autoCmd = watchCmd || (() => {
+        if (fs.existsSync(path.join(cwd,'package.json'))) {
+          const pkg = JSON.parse(fs.readFileSync(path.join(cwd,'package.json'),'utf8'));
+          if (pkg.scripts?.test) return 'npm test';
+          if (pkg.scripts?.lint) return 'npm run lint';
+        }
+        if (fs.existsSync(path.join(cwd,'Makefile'))) return 'make test';
+        return 'echo "nada que correr"';
+      })();
+      pl(`${C.mlo}Comando: ${autoCmd}${C.reset}`);
+      pl(`${C.mlo}Monitoreando cambios en ${cwd}…${C.reset}`);
+      pl(`${C.yellow}Presiona Ctrl+C para detener${C.reset}\n`);
+      // Track de mtimes
+      const mtimes = {};
+      const getFiles = (dir, depth=0) => {
+        if (depth>4) return [];
+        const ign = ['node_modules','.git','dist','build'];
+        try {
+          return fs.readdirSync(dir,{withFileTypes:true}).flatMap(ent=>{
+            if (ign.includes(ent.name)) return [];
+            const full=path.join(dir,ent.name);
+            return ent.isDirectory()?getFiles(full,depth+1):[full];
+          });
+        } catch { return []; }
+      };
+      const watchFiles = getFiles(cwd).filter(f=>/\.(js|ts|jsx|tsx|py|go|rs|java|css|html)$/.test(f));
+      watchFiles.forEach(f=>{ try{mtimes[f]=fs.statSync(f).mtimeMs;}catch{} });
+      let watchActive = true;
+      process.once('SIGINT', ()=>{ watchActive=false; pl(`\n${C.yellow}Watch detenido${C.reset}`); });
+      while (watchActive) {
+        await sleep(1000);
+        const changed = [];
+        for (const f of watchFiles) {
+          try {
+            const mt = fs.statSync(f).mtimeMs;
+            if (mt !== mtimes[f]) { changed.push(path.relative(cwd,f)); mtimes[f]=mt; }
+          } catch {}
+        }
+        if (changed.length) {
+          pl(`\n${C.mhi}Cambio detectado:${C.reset} ${changed.join(', ')}`);
+          pl(`${C.mlo}▶ ${autoCmd}${C.reset}`);
+          const wr = shellRun(autoCmd);
+          pl(wr.ok ? `${C.green}✔ OK${C.reset}` : `${C.red}✖ FALLÓ${C.reset}`);
+          if (!wr.ok) pl(`${C.mlo}${(wr.out||wr.err).slice(0,300)}${C.reset}`);
+        }
+      }
       break;
     }
 
