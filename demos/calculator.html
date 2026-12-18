@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f0f1a">
+  <meta name="description" content="Calculadora interactiva con teclado e historial de operaciones.">
+  <title>Calculadora</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --bg: #0f0f1a;
+      --surface: #1e1e2e;
+      --raised: #29293d;
+      --hover: #37374d;
+      --text: #f0f0f5;
+      --muted: #a4a4b8;
+      --accent: #9b8cff;
+      --danger: #ff7b88;
+      --border: rgb(255 255 255 / 8%);
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      padding: 28px 16px;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(ellipse at 15% 0%, rgb(115 95 220 / 13%), transparent 42%),
+        var(--bg);
+      color: var(--text);
+    }
+
+    button { font: inherit; }
+
+    .app {
+      width: min(100%, 900px);
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(250px, 0.85fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .calculator, .history {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 24px 70px rgb(0 0 0 / 28%);
+    }
+
+    .calculator { padding: clamp(18px, 4vw, 28px); }
+
+    .heading, .history-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .heading { margin-bottom: 20px; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: 1.1rem; }
+    h2 { font-size: 1rem; }
+
+    .eyebrow {
+      margin-top: 5px;
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+
+    .display {
+      min-height: 142px;
+      margin-bottom: 18px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 12px;
+      overflow: hidden;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      text-align: right;
+    }
+
+    .expression, .result {
+      width: 100%;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      user-select: text;
+    }
+
+    .expression {
+      min-height: 1.3em;
+      color: var(--muted);
+      font-size: 1rem;
+    }
+
+    .result {
+      color: var(--text);
+      font-size: clamp(2.2rem, 9vw, 3.2rem);
+      font-weight: 650;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .result.is-error {
+      color: var(--danger);
+      font-size: clamp(1.2rem, 5vw, 1.65rem);
+    }
+
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .key {
+      min-height: 58px;
+      border: 1px solid transparent;
+      border-radius: 13px;
+      background: var(--raised);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 1.15rem;
+      transition: background-color 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .key:hover { background: var(--hover); }
+    .key:active { transform: scale(0.95); }
+    .key:focus-visible, .clear-history:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .key.operator, .key.utility { color: var(--accent); }
+    .key.equals {
+      background: var(--accent);
+      color: #171326;
+      font-weight: 750;
+    }
+    .key.equals:hover { background: #b0a4ff; }
+    .key.zero { grid-column: span 2; }
+
+    .history { min-height: 300px; padding: 22px; }
+    .history-header {
+      padding-bottom: 15px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .clear-history {
+      padding: 6px 9px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.8rem;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .clear-history:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+
+    .history-list {
+      max-height: 390px;
+      margin: 0;
+      padding: 4px 0 0;
+      overflow: auto;
+      list-style: none;
+    }
+
+    .history-item {
+      padding: 13px 2px;
+      border-bottom: 1px solid var(--border);
+      animation: appear 0.18s ease-out;
+    }
+
+    .history-expression { color: var(--muted); font-size: 0.85rem; }
+    .history-result { margin-top: 5px; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+
+    .empty-history {
+      padding: 24px 2px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    @keyframes appear {
+      from { opacity: 0; transform: translateY(-5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 680px) {
+      body { padding: 18px 12px; }
+      .app { grid-template-columns: 1fr; max-width: 480px; }
+      .history { min-height: auto; }
+      .history-list { max-height: 240px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="calculator" aria-labelledby="title">
+      <header class="heading">
+        <div>
+          <h1 id="title">Calculadora</h1>
+          <p class="eyebrow">Cálculos rápidos y sencillos</p>
+        </div>
+      </header>
+
+      <div class="display" role="status" aria-live="polite" aria-atomic="true">
+        <div id="expression" class="expression" aria-label="Operación">&nbsp;</div>
+        <div id="result" class="result" aria-label="Resultado">0</div>
+      </div>
+
+      <div class="keypad" aria-label="Teclado de calculadora">
+        <button class="key utility" type="button" data-action="clear" aria-label="Limpiar todo">AC</button>
+        <button class="key utility" type="button" data-action="backspace" aria-label="Borrar último dígito">⌫</button>
+        <button class="key utility" type="button" data-action="sign" aria-label="Cambiar signo">±</button>
+        <button class="key operator" type="button" data-operator="/" aria-label="Dividir">÷</button>
+
+        <button class="key" type="button" data-digit="7">7</button>
+        <button class="key" type="button" data-digit="8">8</button>
+        <button class="key" type="button" data-digit="9">9</button>
+        <button class="key operator" type="button" data-operator="*" aria-label="Multiplicar">×</button>
+
+        <button class="key" type="button" data-digit="4">4</button>
+        <button class="key" type="button" data-digit="5">5</button>
+        <button class="key" type="button" data-digit="6">6</button>
+        <button class="key operator" type="button" data-operator="-" aria-label="Restar">−</button>
+
+        <button class="key" type="button" data-digit="1">1</button>
+        <button class="key" type="button" data-digit="2">2</button>
+        <button class="key" type="button" data-digit="3">3</button>
+        <button class="key operator" type="button" data-operator="+" aria-label="Sumar">+</button>
+
+        <button class="key zero" type="button" data-digit="0">0</button>
+        <button class="key" type="button" data-digit=".">.</button>
+        <button class="key equals" type="button" data-action="equals" aria-label="Calcular">=</button>
+      </div>
+    </section>
+
+    <section class="history" aria-labelledby="history-title">
+      <header class="history-header">
+        <h2 id="history-title">Historial</h2>
+        <button class="clear-history" type="button" aria-label="Limpiar historial">Limpiar</button>
+      </header>
+      <ul class="history-list" id="history-list">
+        <li class="empty-history">Sin operaciones aún</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    const display = document.getElementById('result');
+    const expressionDiv = document.getElementById('expression');
+    const historyList = document.getElementById('history-list');
+    const clearHistoryBtn = document.querySelector('.clear-history');
+
+    let currentValue = '0';
+    let previousValue = '';
+    let operation = null;
+    let shouldResetDisplay = false;
+    let history = [];
+
+    function updateDisplay() {
+      display.textContent = currentValue;
+      display.classList.toggle('is-error', currentValue === 'Error');
+    }
+
+    function updateExpression() {
+      if (!previousValue && !operation) {
+        expressionDiv.textContent = '\u00A0';
+      } else {
+        const op = operation === '*' ? '×' : operation === '/' ? '÷' : operation === '-' ? '−' : operation === '+' ? '+' : '';
+        expressionDiv.textContent = `${previousValue} ${op}`.trim();
+      }
+    }
+
+    function addToHistory(expr, result) {
+      history.unshift({ expr, result });
+      if (history.length > 50) history.pop();
+      renderHistory();
+    }
+
+    function renderHistory() {
+      historyList.innerHTML = history.length === 0
+        ? '<li class="empty-history">Sin operaciones aún</li>'
+        : history.map(h => `
+          <li class="history-item">
+            <div class="history-expression">${h.expr}</div>
+            <div class="history-result">${h.result}</div>
+          </li>
+        `).join('');
+    }
+
+    function handleDigit(digit) {
+      if (shouldResetDisplay) {
+        currentValue = digit === '.' ? '0.' : digit;
+        shouldResetDisplay = false;
+      } else {
+        if (digit === '.') {
+          if (currentValue.includes('.')) return;
+          currentValue += '.';
+        } else {
+          currentValue = currentValue === '0' ? digit : currentValue + digit;
+        }
+      }
+      updateDisplay();
+    }
+
+    function handleOperator(op) {
+      if (operation && !shouldResetDisplay) {
+        calculate();
+      }
+      previousValue = currentValue;
+      operation = op;
+      shouldResetDisplay = true;
+      updateExpression();
+    }
+
+    function calculate() {
+      if (!operation || shouldResetDisplay) return;
+
+      const prev = parseFloat(previousValue);
+      const current = parseFloat(currentValue);
+      let result;
+
+      switch (operation) {
+        case '+': result = prev + current; break;
+        case '-': result = prev - current; break;
+        case '*': result = prev * current; break;
+        case '/': result = current === 0 ? 'Error' : prev / current; break;
+        default: return;
+      }
+
+      const expr = `${previousValue} ${operation === '*' ? '×' : operation === '/' ? '÷' : operation === '-' ? '−' : '+'} ${currentValue}`;
+      const displayResult = result === 'Error' ? 'Error' : (Number.isInteger(result) ? result : result.toFixed(8).replace(/\.?0+$/, ''));
+      
+      addToHistory(expr, displayResult);
+
+      currentValue = displayResult.toString();
+      previousValue = '';
+      operation = null;
+      shouldResetDisplay = true;
+      updateDisplay();
+      updateExpression();
+    }
+
+    function handleAction(action) {
+      switch (action) {
+        case 'clear':
+          currentValue = '0';
+          previousValue = '';
+          operation = null;
+          shouldResetDisplay = false;
+          updateDisplay();
+          updateExpression();
+          break;
+        case 'backspace':
+          if (currentValue.length > 1) {
+            currentValue = currentValue.slice(0, -1);
+          } else {
+            currentValue = '0';
+          }
+          updateDisplay();
+          break;
+        case 'sign':
+          currentValue = currentValue === '0' || currentValue === 'Error'
+            ? currentValue
+            : (parseFloat(currentValue) * -1).toString();
+          updateDisplay();
+          break;
+        case 'equals':
+          calculate();
+          break;
+      }
+    }
+
+    document.querySelectorAll('.key').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const digit = btn.dataset.digit;
+        const operator = btn.dataset.operator;
+        const action = btn.dataset.action;
+
+        if (digit) handleDigit(digit);
+        else if (operator) handleOperator(operator);
+        else if (action) handleAction(action);
+      });
+    });
+
+    clearHistoryBtn.addEventListener('click', () => {
+      history = [];
+      renderHistory();
+    });
+
+    updateDisplay();
+  </script>
+</body>
+</html>
