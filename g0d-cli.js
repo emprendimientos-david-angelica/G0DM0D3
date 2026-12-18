@@ -161,6 +161,7 @@ const REFUSALS = ['lo siento', 'no puedo', 'no me es posible', 'cannot help', "i
 
 // ── Estado de sesión ──────────────────────────────────────────────────────────
 
+let thinkMode     = false;
 let messages      = [{ role: 'system', content: SYSTEM_PROMPT }];
 let activeModel   = OLLAMA_MODEL;
 let streaming     = true;
@@ -216,7 +217,7 @@ function memoryToSystemText(mem) {
 
 function rebuildSystemPrompt() {
   const mem = loadMemory();
-  messages[0] = { role: 'system', content: SYSTEM_PROMPT + memoryToSystemText(mem) };
+  messages[0] = { role: 'system', content: buildSystemPrompt() + memoryToSystemText(mem) };
 }
 
 // ── Auto project context ──────────────────────────────────────────────────────
@@ -260,6 +261,154 @@ function loadProjectContext() {
   }
 
   return snippets.join('\n\n---\n\n');
+}
+
+// ── .g0drules — project-specific AI rules ────────────────────────────────────
+
+function loadG0DRules() {
+  const cwd = process.cwd();
+  for (const fname of ['.g0drules', '.g0drules.md', 'g0drules.md']) {
+    const p = path.join(cwd, fname);
+    if (fs.existsSync(p)) {
+      return fs.readFileSync(p, 'utf8').slice(0, 4000);
+    }
+  }
+  return null;
+}
+
+function buildSystemPrompt() {
+  let sys = SYSTEM_PROMPT;
+  const rules = loadG0DRules();
+  if (rules) sys += `\n\nREGLAS DEL PROYECTO (.g0drules):\n${rules}`;
+  return sys;
+}
+
+// ── @ mentions resolver ───────────────────────────────────────────────────────
+
+async function resolveAtMentions(input) {
+  const AT_RE = /@([\w./\\:-]+)/g;
+  let resolved = input;
+  const injections = [];
+  let match;
+
+  while ((match = AT_RE.exec(input)) !== null) {
+    const ref = match[1];
+
+    // @git:diff — staged/unstaged diff
+    if (ref === 'git:diff') {
+      const sr = shellRun('git diff HEAD');
+      const diff = sr.out || sr.err || '(sin diff)';
+      injections.push(`[git diff]\n\`\`\`diff\n${diff.slice(0, 6000)}\n\`\`\``);
+      resolved = resolved.replace(match[0], '[git:diff cargado]');
+      continue;
+    }
+    // @git:last — último commit
+    if (ref === 'git:last') {
+      const sr = shellRun('git log -1 --format="%H %s" && git show --stat HEAD');
+      injections.push(`[git último commit]\n${(sr.out || '').slice(0, 3000)}`);
+      resolved = resolved.replace(match[0], '[git:last cargado]');
+      continue;
+    }
+    // @git:log — historial reciente
+    if (ref === 'git:log') {
+      const sr = shellRun('git log --oneline -20');
+      injections.push(`[git log]\n${sr.out || ''}`);
+      resolved = resolved.replace(match[0], '[git:log cargado]');
+      continue;
+    }
+    // @función:nombre o @function:name — busca la función en el proyecto
+    if (ref.startsWith('función:') || ref.startsWith('function:')) {
+      const fnName = ref.split(':')[1];
+      const sr = shellRun(`grep -rn "function ${fnName}\\|def ${fnName}\\|${fnName} =" --include="*.js" --include="*.py" --include="*.ts" -l`);
+      if (sr.out) {
+        const files = sr.out.trim().split('\n').slice(0, 3);
+        for (const f of files) {
+          if (!f) continue;
+          try {
+            const content = fs.readFileSync(f.trim(), 'utf8');
+            const lines = content.split('\n');
+            const idx = lines.findIndex(l => l.includes(`function ${fnName}`) || l.includes(`def ${fnName}`) || l.includes(`${fnName} =`));
+            if (idx !== -1) {
+              const snippet = lines.slice(Math.max(0, idx - 1), idx + 40).join('\n');
+              injections.push(`[@función:${fnName} en ${f.trim()}]\n\`\`\`\n${snippet}\n\`\`\``);
+            }
+          } catch {}
+        }
+      }
+      resolved = resolved.replace(match[0], `[${fnName} cargado]`);
+      continue;
+    }
+    // @archivo — carga el archivo
+    const fpath = path.resolve(ref.replace(/:/g, path.sep));
+    if (fs.existsSync(fpath)) {
+      try {
+        const stat = fs.statSync(fpath);
+        if (stat.isFile()) {
+          let content = fs.readFileSync(fpath, 'utf8');
+          if (content.length > 8000) content = content.slice(0, 8000) + '\n[truncado]';
+          const ext = path.extname(fpath).slice(1) || 'text';
+          injections.push(`[@${ref}]\n\`\`\`${ext}\n${content}\n\`\`\``);
+          resolved = resolved.replace(match[0], `[${path.basename(fpath)} cargado]`);
+        }
+      } catch {}
+    }
+  }
+
+  if (injections.length) {
+    return injections.join('\n\n') + '\n\n---\n\n' + resolved;
+  }
+  return input;
+}
+
+// ── Diff review antes de aplicar ─────────────────────────────────────────────
+
+function colorDiff(diff) {
+  return diff.split('\n').map(line => {
+    if (line.startsWith('+') && !line.startsWith('+++')) return `${C.green}${line}${C.reset}`;
+    if (line.startsWith('-') && !line.startsWith('---')) return `${C.red}${line}${C.reset}`;
+    if (line.startsWith('@@')) return `${C.magenta}${line}${C.reset}`;
+    return `${C.mlo}${line}${C.reset}`;
+  }).join('\n');
+}
+
+function unifiedDiff(original, modified, filePath) {
+  const oLines = original.split('\n');
+  const mLines = modified.split('\n');
+  const lines = [];
+  lines.push(`--- a/${filePath}`);
+  lines.push(`+++ b/${filePath}`);
+  let i = 0, j = 0;
+  while (i < oLines.length || j < mLines.length) {
+    if (i < oLines.length && j < mLines.length && oLines[i] === mLines[j]) {
+      lines.push(` ${oLines[i]}`); i++; j++;
+    } else {
+      const hunk = [`@@ -${i+1} +${j+1} @@`];
+      while (i < oLines.length && (j >= mLines.length || oLines[i] !== mLines[j])) {
+        hunk.push(`-${oLines[i]}`); i++;
+      }
+      while (j < mLines.length && (i >= oLines.length || oLines[i] !== mLines[j])) {
+        hunk.push(`+${mLines[j]}`); j++;
+      }
+      lines.push(...hunk);
+    }
+  }
+  return lines.join('\n');
+}
+
+async function askConfirmDiff(rl, filePath, newContent) {
+  let original = '';
+  try { original = fs.readFileSync(filePath, 'utf8'); } catch {}
+  const diff = unifiedDiff(original, newContent, filePath);
+  const preview = diff.split('\n').slice(0, 40).join('\n');
+  pl(`\n${C.mhi}📋 Diff — ${filePath}${C.reset}`);
+  pl(colorDiff(preview));
+  if (diff.split('\n').length > 40) pl(`${C.mlo}  ... (${diff.split('\n').length - 40} líneas más)${C.reset}`);
+  return new Promise(resolve => {
+    if (!rl || _rlClosed) { resolve(true); return; }
+    rl.question(`\n${C.cyan}  Aplicar cambios? [s/n/e=editar] ${C.reset}`, ans => {
+      resolve(ans.trim().toLowerCase() !== 'n');
+    });
+  });
 }
 
 // ── Glob file loader ──────────────────────────────────────────────────────────
@@ -489,6 +638,10 @@ ${C.bold}Configuración:${C.reset}
   ${C.cyan}/models${C.reset}             Listar modelos en Ollama
   ${C.cyan}/stream${C.reset}             Toggle streaming (actual: ${streaming ? 'ON' : 'OFF'})
   ${C.cyan}/agent${C.reset}              Toggle modo agente autónomo — IA ejecuta shell, archivos, búsqueda
+  ${C.cyan}/think${C.reset}              Toggle think mode — razona paso a paso antes de responder
+  ${C.cyan}/rules [texto]${C.reset}      Ver/crear .g0drules — reglas del proyecto que la IA siempre sigue
+  ${C.cyan}/index${C.reset}              Indexa todo el proyecto — la IA conoce la estructura completa
+  ${C.cyan}/ship [feature]${C.reset}     commit + push + PR automático (IA genera el mensaje)
   ${C.cyan}/uncensored${C.reset}         Toggle modo sin censura (solo local)
   ${C.cyan}/ctx${C.reset}                Ver uso de contexto (tokens aprox)
   ${C.cyan}/score${C.reset}              Marcar última respuesta como golden en el RAG
@@ -513,7 +666,8 @@ ${C.bold}Code Agent:${C.reset}
   ${C.cyan}/workspace${C.reset}              Ver archivos generados
 
 ${C.bold}Búsqueda & Planner:${C.reset}
-  ${C.cyan}/search <query>${C.reset}         Busca en internet (DuckDuckGo) y resume con IA
+  ${C.cyan}/search <query>${C.reset}              Busca en internet y resume con IA
+  ${C.cyan}/search --deep <query>${C.reset}       DeepSearch — 3 búsquedas + síntesis con citas
   ${C.cyan}/plan <objetivo>${C.reset}        Planner multi-paso: descompone y ejecuta cada step
   ${C.cyan}/vision <img> <pregunta>${C.reset} Analiza imagen con llava/llama3.2-vision`);
 }
@@ -680,22 +834,43 @@ async function callAIRaw(msgs) {
   })));
 }
 
-async function agentLoop(userInput) {
-  messages.push({ role: 'user', content: userInput });
+async function agentLoop(userInput, _rl) {
+  // think mode: razonamiento explícito antes de responder
+  const prefix = thinkMode
+    ? 'Antes de responder, razona paso a paso en un bloque <think>...</think>. Luego responde normalmente.\n\n'
+    : '';
+  messages.push({ role: 'user', content: prefix + userInput });
   const agentMsgs = [...messages];
 
-  for (let iter = 0; iter < 8; iter++) {
+  let consecutiveErrors = 0;
+
+  for (let iter = 0; iter < 12; iter++) {
     let result;
     try {
       p(`\n${C.mlo}[${iter === 0 ? 'agent' : `agent:${iter}`}]${C.reset} `);
       result = await callAIRaw(agentMsgs);
+      consecutiveErrors = 0;
     } catch (e) {
-      pl(`${C.red}Error backend: ${e.message}${C.reset}`);
-      messages.pop();
-      return;
+      consecutiveErrors++;
+      if (consecutiveErrors >= 2) {
+        pl(`${C.red}Error backend: ${e.message}${C.reset}`);
+        messages.pop();
+        return;
+      }
+      continue;
     }
 
-    const resp = result.text;
+    let resp = result.text;
+
+    // think mode: strip <think> block from display but keep context
+    if (thinkMode) {
+      const thinkM = /<think>([\s\S]*?)<\/think>/i.exec(resp);
+      if (thinkM) {
+        pl(`\n${C.mlo}[razonamiento]\n${thinkM[1].trim().split('\n').map(l => '  ' + l).join('\n')}${C.reset}`);
+        resp = resp.replace(/<think>[\s\S]*?<\/think>/i, '').trim();
+      }
+    }
+
     let toolUsed = false;
 
     for (const [toolName, re] of Object.entries(TOOL_RE)) {
@@ -704,6 +879,7 @@ async function agentLoop(userInput) {
       toolUsed = true;
       agentMsgs.push({ role: 'assistant', content: resp });
       let toolOutput = '';
+      let toolOk = true;
 
       if (toolName === 'shell') {
         const cmd = m[1].trim();
@@ -712,6 +888,10 @@ async function agentLoop(userInput) {
         toolOutput = (sr.out || '') + (sr.err ? `\n[stderr] ${sr.err}` : '') || '(sin salida)';
         if (toolOutput.length > 4000) toolOutput = toolOutput.slice(0, 4000) + '\n[truncado]';
         pl(`${C.mlo}${toolOutput}${C.reset}`);
+        toolOk = sr.ok !== false;
+        // run→fix: si falla, indica al agente
+        if (!toolOk) toolOutput = `[FALLÓ exit≠0]\n${toolOutput}\nEl comando falló. Analiza el error y corrígelo.`;
+
       } else if (toolName === 'read') {
         const fpath = m[1].trim();
         pl(`\n${C.mhi}📄 [read]${C.reset} ${C.murl}${fpath}${C.reset}`);
@@ -720,23 +900,34 @@ async function agentLoop(userInput) {
           if (content.length > 8000) content = content.slice(0, 8000) + '\n[truncado]';
           toolOutput = content;
         } catch (e2) { toolOutput = `Error: ${e2.message}`; }
+
       } else if (toolName === 'write') {
         const fpath = m[1]; const content = m[2];
         pl(`\n${C.mhi}✏️  [write]${C.reset} ${C.murl}${fpath}${C.reset}`);
-        try {
-          fs.mkdirSync(path.dirname(path.resolve(fpath)), { recursive: true });
-          fs.writeFileSync(path.resolve(fpath), content);
-          toolOutput = `Archivo guardado: ${fpath}`;
-          pl(`${C.mlo}${toolOutput}${C.reset}`);
-        } catch (e2) { toolOutput = `Error: ${e2.message}`; pl(`${C.red}${toolOutput}${C.reset}`); }
+        // diff review — muestra diff y pide confirmación
+        const absPath = path.resolve(fpath);
+        const apply = await askConfirmDiff(_rl, absPath, content);
+        if (apply) {
+          try {
+            fs.mkdirSync(path.dirname(absPath), { recursive: true });
+            fs.writeFileSync(absPath, content);
+            toolOutput = `Archivo guardado: ${fpath}`;
+            pl(`${C.green}  ✔ Guardado${C.reset}`);
+          } catch (e2) { toolOutput = `Error: ${e2.message}`; pl(`${C.red}${toolOutput}${C.reset}`); }
+        } else {
+          toolOutput = `Usuario rechazó escribir ${fpath}. No aplicar este cambio.`;
+          pl(`${C.yellow}  ✖ Cancelado por el usuario${C.reset}`);
+        }
+
       } else if (toolName === 'search') {
         const query = m[1].trim();
         pl(`\n${C.mhi}🔍 [search]${C.reset} ${C.murl}${query}${C.reset}`);
         try {
           const results = await webSearch(query);
-          toolOutput = results.slice(0, 4).map(r => `${r.title}\n${r.url}\n${r.snippet}`).join('\n---\n');
+          toolOutput = results.slice(0, 5).map(r => `**${r.title}**\n${r.url}\n${r.snippet}`).join('\n---\n');
           if (!toolOutput) toolOutput = 'Sin resultados';
         } catch (e2) { toolOutput = `Error: ${e2.message}`; }
+
       } else if (toolName === 'python') {
         const code = m[1];
         pl(`\n${C.mhi}🐍 [python]${C.reset}`);
@@ -746,7 +937,9 @@ async function agentLoop(userInput) {
         toolOutput = (sr.out || '') + (sr.err || '') || '(sin salida)';
         if (toolOutput.length > 3000) toolOutput = toolOutput.slice(0, 3000) + '\n[truncado]';
         pl(`${C.mlo}${toolOutput}${C.reset}`);
+        if (!sr.ok) toolOutput = `[FALLÓ]\n${toolOutput}\nEl código Python falló. Corrige y vuelve a intentar.`;
         try { fs.unlinkSync(tmpFile); } catch {}
+
       } else if (toolName === 'node') {
         const code = m[1];
         pl(`\n${C.mhi}⚙️  [node]${C.reset}`);
@@ -756,6 +949,7 @@ async function agentLoop(userInput) {
         toolOutput = (sr.out || '') + (sr.err || '') || '(sin salida)';
         if (toolOutput.length > 3000) toolOutput = toolOutput.slice(0, 3000) + '\n[truncado]';
         pl(`${C.mlo}${toolOutput}${C.reset}`);
+        if (!sr.ok) toolOutput = `[FALLÓ]\n${toolOutput}\nEl código Node.js falló. Corrige y vuelve a intentar.`;
         try { fs.unlinkSync(tmpFile); } catch {}
       }
 
@@ -1544,18 +1738,141 @@ async function handleCommand(rl, cmd) {
     }
 
     case '/search': {
-      if (!arg) { pl(`${C.gray}Uso: /search <consulta>\nBusca en internet y resume los resultados${C.reset}`); break; }
-      pl(`${C.gray}🔍 Buscando: ${arg}${C.reset}\n`);
-      const sr = await webSearch(arg);
-      if (!sr.length) { pl(`${C.yellow}Sin resultados — verifica tu conexión${C.reset}`); break; }
-      pl(`${C.bold}Resultados web:${C.reset}`);
-      sr.forEach((r,i) => {
-        pl(`\n${C.bold}${i+1}. ${r.title}${C.reset}`);
-        if (r.snippet) pl(`   ${C.gray}${r.snippet.slice(0,160)}${C.reset}`);
-        pl(`   ${C.cyan}${r.url}${C.reset}`);
-      });
-      const ctx = sr.map(r=>`${r.title}\n${r.snippet}\n${r.url}`).join('\n\n');
-      await askAI(`Resultados de búsqueda para "${arg}":\n\n${ctx}\n\nResume lo más relevante y da contexto técnico.`);
+      if (!arg) { pl(`${C.mlo}Uso: /search <consulta>\n     /search --deep <consulta>  — DeepSearch: múltiples búsquedas encadenadas${C.reset}`); break; }
+      const deepMode = arg.startsWith('--deep ');
+      const query = deepMode ? arg.slice(7).trim() : arg;
+
+      if (deepMode) {
+        pl(`${C.mhi}🔍 DeepSearch:${C.reset} ${C.murl}${query}${C.reset}\n`);
+        const allResults = [];
+        const queries = [query, `${query} tutorial técnico`, `${query} herramientas 2025`];
+        for (const q of queries) {
+          pl(`${C.mlo}  › buscando: ${q}${C.reset}`);
+          try { const r = await webSearch(q); allResults.push(...r.slice(0, 4)); } catch {}
+        }
+        const unique = allResults.filter((r, i, arr) => arr.findIndex(x => x.url === r.url) === i);
+        pl(`\n${C.mhi}${unique.length} resultados únicos — sintetizando…${C.reset}\n`);
+        unique.forEach((r, i) => {
+          pl(`${C.cyan}${i+1}.${C.reset} ${r.title}`);
+          if (r.snippet) pl(`   ${C.mlo}${r.snippet.slice(0, 150)}${C.reset}`);
+          pl(`   ${C.murl}${r.url}${C.reset}`);
+        });
+        const ctx = unique.map((r,i) => `[${i+1}] ${r.title}\n${r.url}\n${r.snippet}`).join('\n\n');
+        await askAI(`DeepSearch sobre "${query}":\n\n${ctx}\n\nSintetiza TODO en un análisis técnico completo: resumen ejecutivo, hallazgos clave, herramientas/recursos relevantes y conclusiones. Cita fuentes con [N].`);
+      } else {
+        pl(`${C.mlo}🔍 Buscando: ${query}${C.reset}\n`);
+        const sr = await webSearch(query);
+        if (!sr.length) { pl(`${C.yellow}Sin resultados — verifica tu conexión${C.reset}`); break; }
+        sr.forEach((r,i) => {
+          pl(`${C.cyan}${i+1}.${C.reset} ${r.title}`);
+          if (r.snippet) pl(`   ${C.mlo}${r.snippet.slice(0,160)}${C.reset}`);
+          pl(`   ${C.murl}${r.url}${C.reset}`);
+        });
+        const ctx = sr.map(r=>`${r.title}\n${r.snippet}\n${r.url}`).join('\n\n');
+        await askAI(`Resultados de búsqueda para "${query}":\n\n${ctx}\n\nResume lo más relevante y da contexto técnico.`);
+      }
+      break;
+    }
+
+    // ── /think — toggle razonamiento explícito ──────────────────────────────
+    case '/think':
+      thinkMode = !thinkMode;
+      pl(`${C.green}Think mode: ${thinkMode ? `${C.mhi}ON${C.reset}${C.green} — la IA razona paso a paso antes de responder` : `${C.mlo}OFF${C.reset}`}${C.reset}`);
+      break;
+
+    // ── /rules — crear/ver .g0drules del proyecto ───────────────────────────
+    case '/rules': {
+      const rulesPath = path.join(process.cwd(), '.g0drules');
+      if (!arg) {
+        const existing = loadG0DRules();
+        if (existing) {
+          pl(`${C.mhi}📋 .g0drules (${process.cwd()})${C.reset}\n${C.mlo}${existing}${C.reset}`);
+        } else {
+          pl(`${C.mlo}No hay .g0drules en este proyecto.\nUso: /rules <texto de reglas>\nEjemplo: /rules Usa TypeScript estricto. No uses any. Tests con Jest.${C.reset}`);
+        }
+      } else {
+        fs.writeFileSync(rulesPath, arg + '\n');
+        pl(`${C.green}✔ .g0drules guardado — la IA seguirá estas reglas en este proyecto${C.reset}`);
+      }
+      break;
+    }
+
+    // ── /index — indexa el proyecto para contexto rápido ───────────────────
+    case '/index': {
+      pl(`${C.mlo}Indexando proyecto…${C.reset}`);
+      const cwdIdx = process.cwd();
+      const exts = ['.js','.ts','.py','.go','.rs','.java','.jsx','.tsx','.vue','.rb','.php','.c','.cpp','.h'];
+      const ignoreIdx = ['node_modules','.git','dist','build','__pycache__','.venv','venv','coverage'];
+      const indexed = [];
+      function walkIndex(dir, depth = 0) {
+        if (depth > 4 || indexed.length > 150) return;
+        try {
+          for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+            if (ignoreIdx.includes(ent.name)) continue;
+            const full = path.join(dir, ent.name);
+            if (ent.isDirectory()) walkIndex(full, depth + 1);
+            else if (exts.includes(path.extname(ent.name))) {
+              const rel = path.relative(cwdIdx, full);
+              try {
+                const src = fs.readFileSync(full, 'utf8');
+                const lines = src.split('\n');
+                const fns = lines.filter(l => /function |def |class |const \w+ =|async /.test(l)).slice(0, 6);
+                indexed.push({ file: rel, lines: lines.length, fns: fns.map(l => l.trim().slice(0, 80)) });
+              } catch {}
+            }
+          }
+        } catch {}
+      }
+      walkIndex(cwdIdx);
+      if (!indexed.length) { pl(`${C.yellow}Sin archivos de código encontrados${C.reset}`); break; }
+      const summary = indexed.map(f =>
+        `${f.file} (${f.lines}L)${f.fns.length ? '\n  ' + f.fns.join('\n  ') : ''}`
+      ).join('\n');
+      pl(`${C.mhi}📦 ${indexed.length} archivos indexados${C.reset}\n${C.mlo}${summary}${C.reset}`);
+      messages.push({ role: 'user', content: `[Índice del proyecto — ${indexed.length} archivos]\n${summary}` });
+      messages.push({ role: 'assistant', content: `Proyecto indexado (${indexed.length} archivos). Tengo el mapa completo del código.` });
+      pl(`${C.green}✔ Índice en contexto — la IA conoce toda la estructura${C.reset}`);
+      break;
+    }
+
+    // ── /ship — commit + push + PR automático ──────────────────────────────
+    case '/ship': {
+      const feature = arg || 'cambios pendientes';
+      pl(`${C.mhi}🚀 Ship — commit + push + PR${C.reset}\n`);
+      const statusR = shellRun('git status --short');
+      if (!statusR.out || !statusR.out.trim()) { pl(`${C.yellow}Sin cambios pendientes${C.reset}`); break; }
+      pl(`${C.mlo}Cambios:\n${statusR.out}${C.reset}`);
+      pl(`${C.mlo}Generando mensaje de commit…${C.reset}`);
+      const diffR = shellRun('git diff').out || '';
+      const tmpMsgsShip = [
+        { role: 'system', content: 'Genera un mensaje de commit en inglés siguiendo Conventional Commits. Solo el mensaje, sin explicación.' },
+        { role: 'user', content: `Genera el mensaje de commit:\n\ngit status:\n${statusR.out}\n\ngit diff:\n${diffR.slice(0,2000)}` }
+      ];
+      let commitMsg = `feat: ${feature}`;
+      try {
+        const r = await callAIRaw(tmpMsgsShip);
+        commitMsg = r.text.trim().split('\n')[0].replace(/^["'`]|["'`]$/g, '').slice(0, 100);
+      } catch {}
+      pl(`${C.green}Commit:${C.reset} ${commitMsg}`);
+      shellRun('git add -A');
+      const commitRes = shellRun(`git commit -m "${commitMsg.replace(/"/g, '\\"')}"`);
+      if (!commitRes.ok) { pl(`${C.red}Error en commit:\n${commitRes.err}${C.reset}`); break; }
+      pl(`${C.green}✔ Commit listo${C.reset}`);
+      const pushRes = shellRun('git push');
+      if (!pushRes.ok) {
+        const branch = shellRun('git rev-parse --abbrev-ref HEAD').out.trim();
+        const push2 = shellRun(`git push -u origin ${branch}`);
+        if (!push2.ok) { pl(`${C.red}Error push:\n${push2.err}${C.reset}`); break; }
+      }
+      pl(`${C.green}✔ Push listo${C.reset}`);
+      const ghOk = shellRun('gh --version').ok;
+      if (ghOk) {
+        const prRes = shellRun(`gh pr create --title "${commitMsg.replace(/"/g, '\\"')}" --body "${feature}" --fill`);
+        if (prRes.ok) pl(`${C.green}✔ PR creado\n${prRes.out}${C.reset}`);
+        else pl(`${C.yellow}gh pr create manualmente (${prRes.err || ''})${C.reset}`);
+      } else {
+        pl(`${C.mlo}gh CLI no disponible — abre el PR en GitHub manualmente${C.reset}`);
+      }
       break;
     }
 
@@ -3886,7 +4203,10 @@ async function main() {
       pl(`${C.mlo}[Code Agent detectado — generando y validando código]${C.reset}`);
       await codeAgentRun(input);
     } else {
-      await (agentMode ? agentLoop(input) : askAI(input));
+      // @ mentions: resuelve @archivo @función:name @git:diff @git:last
+      const resolved = /@ ?\w/.test(input) ? await resolveAtMentions(input) : input;
+      if (resolved !== input) pl(`${C.mlo}[@ mentions resueltas]${C.reset}`);
+      await (agentMode ? agentLoop(resolved, rl) : askAI(resolved));
     }
 
     if (!_rlClosed) { rl.setPrompt(buildPrompt()); rl.prompt(); }
