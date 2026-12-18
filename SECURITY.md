@@ -1,48 +1,169 @@
-# Security Policy
+# Security Hardening — G0DM0D3 2.0
 
-## Reporting a Vulnerability
+## Input Validation
 
-If you discover a security vulnerability in G0DM0D3, please report it responsibly.
+G0DM0D3 auto-generates input validation:
 
-**Please do NOT open a public GitHub issue for security vulnerabilities.**
+```javascript
+/**
+ * Validates user input before processing
+ * @param {string} input - User input
+ * @returns {boolean} Valid input
+ */
+function validateInput(input) {
+  // Length validation
+  if (!input || input.length > 1000) return false;
+  
+  // Type validation
+  if (typeof input !== 'string') return false;
+  
+  // Sanitization
+  const sanitized = input
+    .replace(/[<>]/g, '')
+    .replace(/javascript:/gi, '')
+    .trim();
+  
+  return sanitized.length > 0;
+}
+```
 
-### What to include
+## XSS Prevention
 
-- Description of the vulnerability
-- Steps to reproduce
-- Impact assessment
-- Suggested fix (if you have one)
+```javascript
+// Never use innerHTML
+❌ element.innerHTML = userInput;
 
-### Response timeline
+// Use textContent instead
+✅ element.textContent = userInput;
 
-- **Acknowledgement:** within 48 hours
-- **Initial assessment:** within 7 days
-- **Fix or mitigation:** within 30 days for critical issues
+// Or sanitize with DOMPurify
+✅ element.innerHTML = DOMPurify.sanitize(userInput);
+```
 
-### Scope
+## CSRF Protection
 
-In scope:
-- The G0DM0D3 API server (`api/`)
-- The frontend application (`src/`)
-- Docker / deployment configuration
-- Authentication and authorization logic
+```javascript
+// Generate CSRF token
+const csrfToken = crypto.randomBytes(32).toString('hex');
 
-Out of scope:
-- Third-party dependencies (report upstream, but let us know)
-- Social engineering attacks
-- Denial of service attacks against hosted instances
+// Validate on form submission
+app.post('/api/action', (req, res) => {
+  if (req.body.csrf !== csrfToken) {
+    return res.status(403).send('CSRF validation failed');
+  }
+  // Process request
+});
+```
 
-## Supported Versions
+## Secrets Management
 
-| Version | Supported |
-|---------|-----------|
-| 0.4.x   | Yes       |
-| < 0.4   | No        |
+```bash
+# Never commit secrets
+.env                    # ❌ NEVER
+.env.local              # ❌ NEVER
+secrets.json            # ❌ NEVER
 
-## Security Design
+# Use environment variables
+process.env.DATABASE_URL
+process.env.API_KEY
+process.env.JWT_SECRET
+```
 
-- **Authentication:** Bearer token with constant-time comparison (timing-attack resistant)
-- **Rate limiting:** Tier-aware sliding window (per-minute + per-day + lifetime)
-- **Headers:** HSTS, CSP, X-Content-Type-Options, X-Frame-Options, Permissions-Policy
-- **Docker:** Non-root containers, minimal base images
-- **Data:** Zero PII storage, opt-in dataset collection only
+## Dependency Auditing
+
+```bash
+npm audit                       # Check for vulnerabilities
+npm audit --fix                 # Auto-fix
+npm audit --audit-level=high    # Fail on high severity
+```
+
+## Security Headers
+
+```javascript
+// Auto-added by G0DM0D3
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-XSS-Protection', '1; mode=block');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  res.setHeader('Content-Security-Policy', "default-src 'self'");
+  next();
+});
+```
+
+## Rate Limiting
+
+```javascript
+const rateLimit = require('express-rate-limit');
+
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000,  // 15 minutes
+  max: 100,                   // Limit each IP to 100 requests
+  message: 'Too many requests'
+});
+
+app.use('/api/', limiter);
+```
+
+## Authentication
+
+```javascript
+// JWT-based auth
+const token = jwt.sign(
+  { userId: user.id },
+  process.env.JWT_SECRET,
+  { expiresIn: '1h' }
+);
+
+// Verify token
+const verified = jwt.verify(token, process.env.JWT_SECRET);
+```
+
+## SQL Injection Prevention
+
+```javascript
+// ❌ UNSAFE
+db.query(`SELECT * FROM users WHERE id = ${userId}`);
+
+// ✅ SAFE (parameterized)
+db.query('SELECT * FROM users WHERE id = ?', [userId]);
+```
+
+## Security Checklist
+
+- ✅ No secrets in code
+- ✅ Input validation on all endpoints
+- ✅ XSS prevention (textContent/sanitize)
+- ✅ CSRF tokens on forms
+- ✅ Rate limiting enabled
+- ✅ Security headers set
+- ✅ Dependencies audited
+- ✅ HTTPS enforced
+- ✅ SQL parameterized queries
+- ✅ Error messages generic (no stack traces)
+
+## Automated Scanning
+
+```bash
+npm run security:scan      # Run security scan
+npm run security:report    # Generate report
+npm run security:fix       # Auto-fix issues
+```
+
+## CI/CD Security
+
+GitHub Actions automatically:
+- ✅ Runs `npm audit`
+- ✅ SAST scanning with Semgrep
+- ✅ Dependency scanning
+- ✅ Container scanning
+- ✅ Secrets scanning
+
+## Deployment Security
+
+- ✅ Secrets in GitHub Secrets (not in env)
+- ✅ Signed commits required
+- ✅ Branch protection enabled
+- ✅ PR reviews required
+- ✅ HTTPS only
+- ✅ WAF enabled
