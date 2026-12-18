@@ -302,7 +302,7 @@ function banner() {
   pl(` ╚██████╔╝╚██████╔╝██████╔╝██║ ╚═╝ ██║╚██████╔╝██████╔╝██████╔╝`);
   pl(`  ╚═════╝  ╚═════╝ ╚═════╝ ╚═╝     ╚═╝ ╚═════╝ ╚═════╝ ╚═════╝${C.reset}`);
   const { version: cliVersion } = require('./package.json');
-  pl(`  ${C.gray}CLI v${cliVersion} — Sin restricciones · Hybrid AI · Git · Training logger${C.reset}\n`);
+  pl(`  ${C.gray}CLI v${cliVersion} — Sin restricciones · Dev Agent · Paste mode · Git${C.reset}\n`);
 
   const backends = [
     USE_OLLAMA  ? `${C.green}✔${C.reset} Ollama (${activeModel})`                              : `${C.red}✘${C.reset} Ollama`,
@@ -3662,35 +3662,87 @@ async function main() {
   rl.setPrompt(buildPrompt());
   rl.prompt();
 
-  rl.on('line', async line => {
-    const input = line.trim();
-    if (!input) { rl.setPrompt(buildPrompt()); rl.prompt(); return; }
+  // ── Paste detection + explicit """ mode ───────────────────────────────────
+  // Lines pasted arrive within microseconds → debounce 25ms and join them.
+  // User types one line + Enter → waits > 25ms → fires immediately (no UX delay).
+  let _pasteLines  = [];
+  let _pasteTimer  = null;
+  let _mlMode      = false;  // explicit """ multi-line mode
 
+  let _rlClosed = false;
+  rl.once('close', () => { _rlClosed = true; });
+
+  async function dispatchInput(rawInput, rl) {
+    const input = rawInput.trim();
+    if (!input) { if (!_rlClosed) { rl.setPrompt(buildPrompt()); rl.prompt(); } return; }
     saveHistoryLine(input);
 
     if (input.startsWith('!')) {
-      // ── Shell directo ──────────────────────────────────────────────────────
       const shellCmd = input.slice(1).trim();
-      if (!shellCmd) { rl.setPrompt(buildPrompt()); rl.prompt(); return; }
-      const sr = shellRun(shellCmd);
-      if (sr.out) pl(sr.out);
-      if (sr.err) pl(`${C.gray}${sr.err}${C.reset}`);
-      if (!sr.ok) pl(`${C.red}Exit: error${C.reset}`);
+      if (shellCmd) {
+        const sr = shellRun(shellCmd);
+        if (sr.out) pl(sr.out);
+        if (sr.err) pl(`${C.gray}${sr.err}${C.reset}`);
+        if (!sr.ok) pl(`${C.red}Exit: error${C.reset}`);
+      }
     } else if (input.startsWith('/')) {
       await handleCommand(rl, input);
     } else if (isCodeTask(input) && !input.startsWith('fix:') && !input.startsWith('rev:') && !input.startsWith('git:')) {
-      // Auto-detectar tareas de código → Code Agent
       pl(`${C.gray}[Code Agent detectado — generando y validando código]${C.reset}`);
       await codeAgentRun(input);
     } else {
       await askAI(input);
     }
 
-    rl.setPrompt(buildPrompt());
-    rl.prompt();
+    if (!_rlClosed) { rl.setPrompt(buildPrompt()); rl.prompt(); }
+  }
+
+  rl.on('line', line => {
+    // ── Explicit multi-line mode: """ opens/closes ─────────────────────────
+    if (line.trim() === '"""') {
+      if (!_mlMode) {
+        _mlMode = true;
+        _pasteLines = [];
+        pl(`${C.gray}  Modo multi-línea activado — pega tu texto y escribe ${C.cyan}"""${C.gray} solo en una línea para enviar.${C.reset}`);
+        rl.setPrompt('  … ');
+        rl.prompt();
+      } else {
+        _mlMode = false;
+        const full = _pasteLines.join('\n');
+        _pasteLines = [];
+        rl.setPrompt(buildPrompt());
+        if (full.trim()) dispatchInput(full, rl);
+      }
+      return;
+    }
+
+    if (_mlMode) {
+      _pasteLines.push(line);
+      return;
+    }
+
+    // ── Auto paste detection: debounce 25ms ────────────────────────────────
+    _pasteLines.push(line);
+    if (_pasteTimer) clearTimeout(_pasteTimer);
+    _pasteTimer = setTimeout(() => {
+      const lines = _pasteLines.splice(0);
+      _pasteTimer = null;
+      const joined = lines.join('\n');
+      dispatchInput(joined, rl);
+    }, 25);
   });
 
-  rl.on('close', () => { pl(`\n${C.gray}Sesión terminada.${C.reset}`); process.exit(0); });
+  rl.on('close', async () => {
+    _rlClosed = true;
+    // Flush pending paste buffer before exiting (pipe/EOF mode)
+    if (_pasteTimer || _pasteLines.length) {
+      if (_pasteTimer) { clearTimeout(_pasteTimer); _pasteTimer = null; }
+      const lines = _pasteLines.splice(0);
+      const joined = lines.join('\n').trim();
+      if (joined) { await dispatchInput(joined, rl); }
+    }
+    process.exit(0);
+  });
 }
 
 main().catch(err => { console.error('Error fatal:', err.message); process.exit(1); });
