@@ -1972,6 +1972,75 @@ Devuelve solo el código y una breve explicación de las decisiones de diseño.`
       return `Dame el comando exacto de ${args.os || 'terminal'} para: ${args.task}\n\
 Solo el comando, sin explicaciones innecesarias. Si son varios pasos, dámelos en orden.`;
 
+    case 'generate_with_git': {
+      return `Genera código + tests + git commits inteligentes.
+
+COMMITS SEMÁNTICOS (Conventional Commits):
+- feat: Nueva funcionalidad
+  * Git: git commit -m "feat: add calculator"
+  * Semver: MINOR bump
+
+- fix: Corrección de bug
+  * Git: git commit -m "fix: handle division by zero"
+  * Semver: PATCH bump
+
+- refactor: Mejora sin cambiar API
+  * Git: git commit -m "refactor: simplify logic"
+  * Semver: No bump
+
+- perf: Mejora de performance
+  * Git: git commit -m "perf: optimize render"
+  * Semver: PATCH bump
+
+- test: Agregar/modificar tests
+  * Git: git commit -m "test: add edge cases"
+  * Semver: No bump
+
+- docs: Cambios en documentación
+  * Git: git commit -m "docs: update README"
+  * Semver: No bump
+
+BREAKING CHANGES (Major bump):
+- feat!: Nueva feature incompatible
+- fix!: Fix que rompe API
+- Incluye en body: "BREAKING CHANGE: description"
+
+CHANGELOG AUTO:
+- Extrae commits feat/fix
+- Agrupa por tipo
+- Genera Markdown
+- Fecha automática
+
+VERSIONADO (Semantic):
+- Major.Minor.Patch
+- 1.2.3
+- Incremento automático según commits
+
+ESTRUCTURA DE RESPUESTA:
+1. Código generado
+2. Tests incluidos
+3. Commits semánticos listados
+4. Changelog preview
+5. Nueva versión (semver)
+
+EJEMPLO:
+Commits:
+  feat: add calculator (MINOR)
+  feat: add memory button (MINOR)
+  fix: handle edge case (PATCH)
+
+Changelog:
+  ## [1.2.0] - 2026-12-18
+  ### Added
+  - calculator
+  - memory button
+
+  ### Fixed
+  - edge case handling
+
+Versión: 1.0.0 → 1.2.1`;
+    }
+
     case 'serve_web': {
       const { filepath, port = 9000, test = true } = args;
       return `Haz lo siguiente para servir un archivo HTML con auto-repair:
