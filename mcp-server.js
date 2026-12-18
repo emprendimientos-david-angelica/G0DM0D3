@@ -1898,9 +1898,18 @@ Devuelve el código completo corregido con una explicación clara de qué estaba
 - CSS: botones con :hover (fondo más claro), :active (transform: scale(0.95)), transition: 0.15s
 - Errores: mostrarlos en el display/pantalla, NUNCA usar alert()
 - CSS grid o flexbox responsivo` : '';
+
+      const troubleshooting = isWeb ? `\n\nSI OCURREN ERRORES AL SERVIR:
+1. Puerto en conflicto: Cambiar a puerto diferente (9000, 9001, etc)
+2. Socket crash: Validar que el código está completo y bien formado
+3. NUNCA usar alert() en JavaScript - mostrar errores en DOM
+4. Verificar MIME types: HTML/CSS/JS se sirven correctamente
+5. Si el servidor crashea: usar python -m http.server en batch script
+6. Siempre incluir manejo de errores con try/catch` : '';
+
       return `Escribe código ${args.language} completo, limpio y listo para producción que haga lo siguiente: ${args.description}
 
-Incluye todos los imports necesarios, manejo de errores apropiado, y comentarios donde sea necesario.${webStandards}
+Incluye todos los imports necesarios, manejo de errores apropiado, y comentarios donde sea necesario.${webStandards}${troubleshooting}
 Devuelve solo el código y una breve explicación de las decisiones de diseño.`;
     }
 
@@ -1918,6 +1927,96 @@ Solo el comando, sin explicaciones innecesarias. Si son varios pasos, dámelos e
 
     default:
       return JSON.stringify(args);
+  }
+}
+
+
+// ── Troubleshooting & Auto-Repair Helpers ─────────────────────────────────────
+/**
+ * Diagnostica problemas de servidor HTTP y ayuda a repararlos automáticamente
+ */
+async function diagnosticServerIssue(port, error) {
+  const { exec } = require('child_process');
+  const util = require('util');
+  const execAsync = util.promisify(exec);
+
+  const diagnosis = {
+    port,
+    error,
+    timestamp: new Date().toISOString(),
+    suggestions: []
+  };
+
+  try {
+    // Detectar si el puerto está en conflicto
+    if (error && error.includes('EADDRINUSE')) {
+      diagnosis.issue = 'PORT_IN_USE';
+      diagnosis.suggestions.push(`Puerto ${port} en uso. Cambiar a ${port + 1} o liberar el puerto.`);
+      diagnosis.suggestions.push(`Comando para verificar procesos: netstat -ano | findstr :${port}`);
+    }
+
+    // Detectar errores de socket
+    if (error && error.includes('socket')) {
+      diagnosis.issue = 'SOCKET_ERROR';
+      diagnosis.suggestions.push('Validar que el código está completo y bien formado');
+      diagnosis.suggestions.push('Verificar que no hay logs de error en consola');
+      diagnosis.suggestions.push('Usar try/catch para capturar excepciones');
+    }
+
+    // Detectar problemas de bind
+    if (error && error.includes('EACCES')) {
+      diagnosis.issue = 'PERMISSION_DENIED';
+      diagnosis.suggestions.push(`Puerto ${port} requiere permisos. Usar puerto > 1024`);
+    }
+
+    return diagnosis;
+  } catch (e) {
+    return { ...diagnosis, error: e.message };
+  }
+}
+
+/**
+ * Encuentra un puerto disponible cerca del puerto solicitado
+ */
+async function findAvailablePort(startPort = 9000) {
+  const net = require('net');
+
+  for (let port = startPort; port < startPort + 20; port++) {
+    return new Promise((resolve) => {
+      const server = net.createServer();
+      server.once('error', () => {
+        resolve(null); // Puerto en uso, continuar
+      });
+      server.once('listening', () => {
+        server.close();
+        resolve(port);
+      });
+      server.listen(port, '127.0.0.1');
+    }).then(p => p !== null ? p : findAvailablePort(port + 1));
+  }
+  return null;
+}
+
+/**
+ * Valida que un servidor HTTP está respondiendo correctamente
+ */
+async function validateServer(host, port, path = '/') {
+  try {
+    const http = require('http');
+    return new Promise((resolve) => {
+      const url = `http://${host}:${port}${path}`;
+      http.get(url, (res) => {
+        resolve({
+          ok: res.statusCode >= 200 && res.statusCode < 300,
+          statusCode: res.statusCode,
+          headers: res.headers,
+        });
+      }).on('error', (e) => {
+        resolve({ ok: false, error: e.message });
+      });
+    });
+  } catch (e) {
+    return { ok: false, error: e.message };
   }
 }
 
