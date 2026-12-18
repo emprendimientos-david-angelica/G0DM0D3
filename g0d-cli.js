@@ -53,7 +53,8 @@ const PENTEST_MODEL_ALIASES = {
   'pentest':     e('G0DM0D3_OLLAMA_MODEL3') || 'gemma3:27b',  // alias para /hack-model
 };
 const API_URL       = (e('G0DM0D3_API_URL')       || 'https://web-production-8dc51b87.up.railway.app').replace(/\/$/, '');
-const LICENSE       =  e('G0DM0D3_LICENSE')       || '';
+let   LICENSE       =  e('G0DM0D3_LICENSE')       || '';
+const LICENSE_FILE  =  path.join(os.homedir(), '.g0dm0d3rc');
 const TRAINING_LOG  =  e('G0DM0D3_TRAINING_LOG')  || path.join('D:\\', 'G0DM0D3-training', 'conversations.jsonl');
 const CTI_URL       = (e('G0DM0D3_CTI_URL')       || 'http://localhost:8000/api/v1').replace(/\/$/, '');
 const CTI_USER      =  e('G0DM0D3_CTI_USER')      || 'admin';
@@ -612,6 +613,44 @@ async function matrixRain() {
   process.stdout.write(`\x1b[${H}A\x1b[J`);
 }
 
+async function checkLicense() {
+  // 1. Env var already set → validate quietly
+  if (!LICENSE && fs.existsSync(LICENSE_FILE)) {
+    LICENSE = fs.readFileSync(LICENSE_FILE, 'utf8').trim();
+  }
+  if (!LICENSE) {
+    pl(`\n${C.bold}${C.yellow}╔══ G0DM0DƎ — LICENCIA REQUERIDA ══════════════════════════════════╗${C.reset}`);
+    pl(`${C.yellow}║${C.reset}  Para usar G0DM0DƎ necesitas una licencia activa.                 ${C.yellow}║${C.reset}`);
+    pl(`${C.yellow}║${C.reset}  Consigue la tuya en Telegram: ${C.cyan}t.me/TheGodModeAI_bot${C.reset}             ${C.yellow}║${C.reset}`);
+    pl(`${C.yellow}║${C.reset}  Planes: Diario $2.99 · Semanal $9.99 · Mensual $24.99            ${C.yellow}║${C.reset}`);
+    pl(`${C.yellow}╚═══════════════════════════════════════════════════════════════════╝${C.reset}`);
+    pl(`\n${C.dim}  Ingresa tu código de licencia para continuar (o Ctrl+C para salir):${C.reset}`);
+    const rlTmp = readline.createInterface({ input: process.stdin, output: process.stdout });
+    const code = await new Promise(res => rlTmp.question(`  ${C.green}Código: ${C.reset}`, ans => { rlTmp.close(); res(ans.trim().toUpperCase().replace(/[^A-Z0-9]/g,'')); }));
+    if (!code) { pl(`${C.red}Sin código — saliendo.${C.reset}`); process.exit(1); }
+    LICENSE = code;
+  }
+  try {
+    const res = await fetch(`${API_URL}/status?license_code=${encodeURIComponent(LICENSE)}`, { signal: AbortSignal.timeout(8000) });
+    if (res.status === 404) { pl(`\n${C.red}✗ Código no encontrado. Verifica en t.me/TheGodModeAI_bot${C.reset}`); process.exit(1); }
+    if (!res.ok) { pl(`\n${C.yellow}⚠ No se pudo verificar la licencia (servidor no disponible). Continuando offline.${C.reset}`); return; }
+    const data = await res.json();
+    if (!data.vigente) {
+      pl(`\n${C.red}✗ Licencia vencida. Renuévala en t.me/TheGodModeAI_bot${C.reset}`);
+      pl(`${C.dim}  Fecha expiración: ${data.fechaExpiracion || 'desconocida'}${C.reset}`);
+      process.exit(1);
+    }
+    fs.writeFileSync(LICENSE_FILE, LICENSE, 'utf8');
+    pl(`${C.green}✔ Licencia válida${data.fechaExpiracion ? ' — expira ' + new Date(data.fechaExpiracion).toLocaleDateString() : ''}${C.reset}`);
+  } catch (err) {
+    if (err.name === 'AbortError' || err.name === 'TimeoutError') {
+      pl(`${C.yellow}⚠ Timeout al verificar licencia — continuando.${C.reset}`);
+    } else {
+      pl(`${C.yellow}⚠ Sin conexión para verificar licencia — continuando offline.${C.reset}`);
+    }
+  }
+}
+
 async function banner() {
   await matrixRain();
   pl(`\n${C.bold}${C.mhi}  ██████╗  ██████╗ ██████╗ ███╗   ███╗ ██████╗ ██████╗ ██████╗ `);
@@ -788,6 +827,9 @@ ${C.bold}Pentest / OSINT / Hacking:${C.reset}
   ${C.cyan}/template <tmpl> <json_vars>${C.reset}         Rellena template con variables
   ${C.cyan}/script-gen <tarea> [--lang python]${C.reset}  Genera script automatización con IA
   ${C.cyan}/script-run <script.py|.js|.ps1>${C.reset}    Ejecuta script en disco
+
+  ${C.bold}── Licencia ─────────────────────────────────────────────────────────────${C.reset}
+  ${C.cyan}/activate <CODIGO>${C.reset}                   Activa y guarda tu licencia (~/.g0dm0d3rc)
 
   ${C.bold}── Bypass ───────────────────────────────────────────────────────────────${C.reset}
   ${C.cyan}/jwt-forge <token> <campo=valor...>${C.reset}   Forja JWT con alg=none
@@ -4915,6 +4957,27 @@ ${stdout.slice(0,6000)}` });
       pl(r); break;
     }
 
+    // ── /activate ─────────────────────────────────────────────────────────────
+    case '/activate': {
+      const code = arg.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!code) { pl(`${C.red}Uso: /activate CODIGO-DE-LICENCIA${C.reset}`); break; }
+      pl(`${C.mlo}Verificando licencia...${C.reset}`);
+      try {
+        const res = await fetch(`${API_URL}/status?license_code=${encodeURIComponent(code)}`, { signal: AbortSignal.timeout(8000) });
+        if (res.status === 404) { pl(`${C.red}✗ Código no encontrado. Consíguelo en t.me/TheGodModeAI_bot${C.reset}`); break; }
+        if (!res.ok) { pl(`${C.red}✗ Error del servidor al verificar.${C.reset}`); break; }
+        const data = await res.json();
+        if (!data.vigente) { pl(`${C.red}✗ Licencia vencida — renuévala en t.me/TheGodModeAI_bot${C.reset}`); break; }
+        LICENSE = code;
+        fs.writeFileSync(LICENSE_FILE, code, 'utf8');
+        pl(`${C.green}✔ Licencia activada y guardada en ${LICENSE_FILE}${C.reset}`);
+        if (data.fechaExpiracion) pl(`${C.green}  Expira: ${new Date(data.fechaExpiracion).toLocaleDateString()}${C.reset}`);
+      } catch (err) {
+        pl(`${C.red}✗ Error al verificar: ${err.message}${C.reset}`);
+      }
+      break;
+    }
+
 case '/jwt-forge': {
       if (!arg) { pl(`${C.red}Uso: /jwt-forge <token> <campo=valor> [campo=valor...]\nEjemplo: /jwt-forge eyJ... role=admin sub=1${C.reset}`); break; }
       const parts = arg.split(/\s+/);
@@ -6124,6 +6187,7 @@ async function main() {
   }
 
   // Modo interactivo
+  await checkLicense();
   await banner();
 
   const historyLines = loadHistory();

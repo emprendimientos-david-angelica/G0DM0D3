@@ -129,8 +129,22 @@ async function sendLong(chatId, text, opts = {}) {
 
 bot.onText(/\/start/, (msg) => {
   bot.sendMessage(msg.chat.id,
-    `🧠 *Bienvenido a G0DM0D3*\n\nIA sin restricciones — responde lo que otros no pueden.\n\n*Comandos:*\n/planes — Ver precios\n/comprar — Pagar con Telegram ⭐\n/activar CODIGO — Activar licencia manual\n/estado — Ver tu licencia\n/ayuda — Ayuda`,
-    { parse_mode: 'Markdown' }
+    `🧠 *G0DM0DƎ — IA Sin Restricciones*\n\n` +
+    `El arsenal definitivo para hackers, developers y pentesters.\n` +
+    `*143 herramientas* · Hacking · Mobile · Docs · CVE · IA\n\n` +
+    `*¿Cómo acceder?*\n` +
+    `1\\. Elige un plan con /planes\n` +
+    `2\\. Paga con Telegram Stars ⭐ — /comprar\n` +
+    `3\\. ¡Acceso instantáneo activado\\!\n\n` +
+    `*Comandos:*\n` +
+    `/planes — Ver precios\n` +
+    `/comprar — Pagar con Telegram ⭐\n` +
+    `/activar CODIGO — Activar licencia\n` +
+    `/estado — Ver vigencia\n` +
+    `/cli — Instalar CLI en tu terminal\n` +
+    `/features — Ver todas las herramientas\n` +
+    `/ayuda — Ayuda completa`,
+    { parse_mode: 'MarkdownV2' }
   );
 });
 
@@ -146,7 +160,64 @@ bot.onText(/\/planes/, (msg) => {
 
 bot.onText(/\/ayuda/, (msg) => {
   bot.sendMessage(msg.chat.id,
-    `ℹ️ *Ayuda G0DM0D3*\n\n*Pasos:*\n1. Usa /comprar y elige un plan\n2. Paga con tus Telegram Stars ⭐\n3. ¡Tu acceso se activa automáticamente!\n\n*O si tienes un código:*\n/activar TU-CODIGO\n\n*Otros comandos:*\n/estado — Ver vigencia de tu licencia\n/planes — Ver precios\n/nuevo — Iniciar conversación nueva (borra el contexto actual)`,
+    `ℹ️ *Ayuda G0DM0D3*\n\n` +
+    `*Pasos para activar:*\n` +
+    `1. /comprar → elige un plan\n` +
+    `2. Paga con Telegram Stars ⭐\n` +
+    `3. ¡Acceso activado automáticamente!\n\n` +
+    `*O si ya tienes un código:*\n` +
+    `/activar TU-CODIGO\n\n` +
+    `*Comandos disponibles:*\n` +
+    `/planes — Precios y planes\n` +
+    `/comprar — Pagar con Stars ⭐\n` +
+    `/estado — Ver vigencia de licencia\n` +
+    `/cli — Instalar CLI en tu PC\n` +
+    `/features — Ver 143 herramientas\n` +
+    `/nuevo — Nueva conversación\n` +
+    `/ayuda — Esta ayuda`,
+    { parse_mode: 'Markdown' }
+  );
+});
+
+// /cli — instrucciones para instalar el CLI
+bot.onText(/\/cli/, (msg) => {
+  bot.sendMessage(msg.chat.id,
+    `📥 *Instalar G0DM0DƎ CLI*\n\n` +
+    `El CLI te da acceso a *143+ herramientas* directamente en tu terminal.\n\n` +
+    `*Instalación (npm):*\n` +
+    `\`\`\`\nnpm install -g g0dm0d3\n\`\`\`\n\n` +
+    `*Activar tu licencia:*\n` +
+    `\`\`\`\ng0d\n/activate TU-LICENCIA\n\`\`\`\n\n` +
+    `*O via variable de entorno:*\n` +
+    `\`\`\`\nG0DM0D3_LICENSE=TU-LICENCIA g0d\n\`\`\`\n\n` +
+    `*Requisitos:* Node.js 18+\n\n` +
+    `🌐 Web: https://web-production-8dc51b87.up.railway.app`,
+    { parse_mode: 'Markdown' }
+  );
+});
+
+// /features — mostrar todas las categorías de herramientas
+bot.onText(/\/features/, (msg) => {
+  bot.sendMessage(msg.chat.id,
+    `🔧 *143 Herramientas · 8 Categorías*\n\n` +
+    `🔴 *Hacking & Pentest* (22)\n` +
+    `nmap, subdomain_enum, dns_enum, xss, ssrf, cors, dir_enum, jwt_forge, waf_bypass, brute, payload_gen...\n\n` +
+    `📱 *Mobile & Android* (12)\n` +
+    `adb_devices, adb_apps, apk_analyze, frida_hooks, wifi_scan, wifi_crack, wifi_wps...\n\n` +
+    `📄 *Documentos* (33)\n` +
+    `pdf_read, pdf_merge, docx_read, xlsx_read, csv_read, json_transform, qr_generate, ocr, script_gen...\n\n` +
+    `🤖 *IA & Código* (10)\n` +
+    `query, generate_code, explain_code, fix_code, review_code, face_analyze...\n\n` +
+    `🌐 *Web & Browser* (7)\n` +
+    `browser_open, browser_click, browser_screenshot, shodan_lookup...\n\n` +
+    `🔍 *CVE & Threat Intel* (14)\n` +
+    `cve_search, cve_detail, cve_critical, cve_playbook, skimmer_detect...\n\n` +
+    `📁 *Sistema & Archivos* (9)\n` +
+    `read_file, write_file, shell_command, run_terminal...\n\n` +
+    `📷 *VCAM & Pagos* (7)\n` +
+    `vcam_inject, emv_info, luhn_check, nfc_info...\n\n` +
+    `Accede por *Web*, *CLI* o *MCP Server* (Claude Desktop/Cursor)\n\n` +
+    `/comprar — Obtener acceso`,
     { parse_mode: 'Markdown' }
   );
 });

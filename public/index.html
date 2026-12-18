@@ -3,65 +3,247 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>G0DM0DƎ</title>
+  <title>G0DM0DƎ — Unrestricted AI</title>
   <link rel="icon" type="image/png" href="data:image/png;base64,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">
-  <script
-    src="https://js.sentry-cdn.com/ba29f47a904fec737c5db8b0a3401e13.min.js"
-    crossorigin="anonymous"
-  ></script>
+  <script src="https://js.sentry-cdn.com/ba29f47a904fec737c5db8b0a3401e13.min.js" crossorigin="anonymous"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #0d0208;
-      --bg2: #0a0a0a;
-      --bg3: #111;
-      --green: #00ff41;
-      --green2: #008f11;
-      --green3: #003b00;
-      --text: #e0e0e0;
-      --dim: #666;
-      --border: #1a3a1a;
-      --red: #ff3e3e;
+      --bg: #0d0208; --bg2: #0a0a0a; --bg3: #111; --bg4: #0f1a0f;
+      --green: #00ff41; --green2: #008f11; --green3: #003b00; --green4: #001a00;
+      --text: #e0e0e0; --dim: #555; --dim2: #888; --border: #1a3a1a; --red: #ff3e3e;
+      --cyan: #00d4ff; --purple: #9d4edd; --yellow: #ffd60a; --orange: #ff6b35;
     }
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'JetBrains Mono', monospace; }
+    html { scroll-behavior: smooth; }
+    body { font-family: 'JetBrains Mono', monospace; background: var(--bg); color: var(--text); overflow-x: hidden; }
+    ::selection { background: var(--green3); color: var(--green); }
 
-    /* ── Gate ── */
-    #gate {
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      height: 100vh; padding: 24px;
+    /* Matrix canvas */
+    #matrix-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; opacity: 0.07; pointer-events: none; }
+
+    /* ─── NAV ─── */
+    nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 32px; background: rgba(13,2,8,0.92);
+      border-bottom: 1px solid var(--border); backdrop-filter: blur(10px);
     }
+    .nav-logo { font-size: 1.1rem; font-weight: 700; color: var(--green); letter-spacing: 4px; text-decoration: none; }
+    .nav-links { display: flex; gap: 24px; align-items: center; }
+    .nav-links a { color: var(--dim2); font-size: 0.75rem; text-decoration: none; letter-spacing: 1px; transition: color .2s; }
+    .nav-links a:hover { color: var(--green); }
+    .nav-cta {
+      background: var(--green3); border: 1px solid var(--green2); color: var(--green);
+      font-family: inherit; font-size: 0.75rem; font-weight: 600; padding: 8px 18px;
+      border-radius: 6px; cursor: pointer; letter-spacing: 1px; text-decoration: none;
+      transition: background .2s;
+    }
+    .nav-cta:hover { background: #005500; }
+    @media (max-width: 768px) { .nav-links { display: none; } }
+
+    /* ─── LANDING ─── */
+    #landing { position: relative; z-index: 1; }
+
+    /* HERO */
+    .hero {
+      min-height: 100vh; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; text-align: center; padding: 100px 24px 60px;
+      position: relative;
+    }
+    .hero-badge {
+      display: inline-flex; align-items: center; gap: 8px;
+      border: 1px solid var(--border); border-radius: 20px; padding: 6px 16px;
+      font-size: 0.7rem; color: var(--dim2); letter-spacing: 2px; margin-bottom: 32px;
+    }
+    .hero-badge span { color: var(--green); }
+    .hero h1 {
+      font-size: clamp(3.5rem, 10vw, 7rem); font-weight: 700; color: var(--green);
+      letter-spacing: 8px; line-height: 1; margin-bottom: 20px;
+      text-shadow: 0 0 40px rgba(0,255,65,.3);
+    }
+    .hero-sub {
+      font-size: clamp(0.8rem, 2vw, 1rem); color: var(--dim2); letter-spacing: 2px;
+      margin-bottom: 16px; max-width: 560px;
+    }
+    .hero-desc { font-size: 0.75rem; color: var(--dim); max-width: 500px; line-height: 1.8; margin-bottom: 48px; }
+    .hero-stats {
+      display: flex; gap: 32px; justify-content: center; flex-wrap: wrap;
+      margin-bottom: 48px;
+    }
+    .stat { text-align: center; }
+    .stat-n { font-size: 1.8rem; font-weight: 700; color: var(--green); line-height: 1; }
+    .stat-l { font-size: 0.65rem; color: var(--dim); letter-spacing: 1px; margin-top: 4px; }
+    .hero-btns { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+    .btn-primary {
+      background: var(--green3); border: 1px solid var(--green2); color: var(--green);
+      font-family: inherit; font-size: 0.85rem; font-weight: 600; padding: 14px 28px;
+      border-radius: 8px; cursor: pointer; letter-spacing: 1px; text-decoration: none;
+      transition: all .2s; display: inline-block;
+    }
+    .btn-primary:hover { background: #005500; transform: translateY(-1px); }
+    .btn-secondary {
+      background: transparent; border: 1px solid var(--border); color: var(--text);
+      font-family: inherit; font-size: 0.85rem; padding: 14px 28px;
+      border-radius: 8px; cursor: pointer; letter-spacing: 1px; text-decoration: none;
+      transition: all .2s; display: inline-block;
+    }
+    .btn-secondary:hover { border-color: var(--green2); color: var(--green); }
+    .btn-tg {
+      background: transparent; border: 1px solid #2AABEE55; color: #2AABEE;
+      font-family: inherit; font-size: 0.85rem; padding: 14px 28px;
+      border-radius: 8px; cursor: pointer; letter-spacing: 1px; text-decoration: none;
+      transition: all .2s; display: inline-block;
+    }
+    .btn-tg:hover { border-color: #2AABEE; }
+    .scroll-hint { position: absolute; bottom: 32px; color: var(--dim); font-size: 0.65rem; letter-spacing: 2px; animation: bounce 2s infinite; }
+    @keyframes bounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
+
+    /* ─── SECTION WRAPPER ─── */
+    .section { padding: 80px 24px; max-width: 1200px; margin: 0 auto; }
+    .section-header { text-align: center; margin-bottom: 56px; }
+    .section-tag { font-size: 0.65rem; color: var(--green2); letter-spacing: 3px; margin-bottom: 12px; }
+    .section-title { font-size: clamp(1.4rem, 3vw, 2rem); font-weight: 700; color: var(--text); letter-spacing: 2px; }
+    .section-desc { font-size: 0.8rem; color: var(--dim2); margin-top: 12px; }
+    .section-divider { border: none; border-top: 1px solid var(--border); margin: 0; }
+
+    /* ─── FEATURES GRID ─── */
+    .feat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+    .feat-card {
+      background: var(--bg2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 24px; transition: border-color .2s, transform .2s;
+    }
+    .feat-card:hover { border-color: var(--green2); transform: translateY(-2px); }
+    .feat-card-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .feat-icon { font-size: 1.4rem; }
+    .feat-name { font-size: 0.85rem; font-weight: 700; color: var(--text); letter-spacing: 1px; }
+    .feat-count { margin-left: auto; font-size: 0.65rem; color: var(--dim); border: 1px solid var(--border); border-radius: 10px; padding: 2px 8px; }
+    .feat-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tool-pill {
+      font-size: 0.6rem; padding: 3px 8px; border-radius: 4px; letter-spacing: .5px;
+      border: 1px solid; transition: all .15s; cursor: default;
+    }
+    .tool-pill:hover { opacity: .8; }
+    .pill-green  { color: var(--green);  border-color: var(--green3);  background: var(--green4); }
+    .pill-cyan   { color: var(--cyan);   border-color: #0a3a4a;        background: #021a22; }
+    .pill-purple { color: var(--purple); border-color: #3a1a5a;        background: #1a0a2a; }
+    .pill-yellow { color: var(--yellow); border-color: #4a3a00;        background: #221a00; }
+    .pill-orange { color: var(--orange); border-color: #4a2510;        background: #221008; }
+    .pill-red    { color: var(--red);    border-color: #4a0a0a;        background: #220000; }
+
+    /* ─── PRICING ─── */
+    .pricing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; }
+    .price-card {
+      background: var(--bg2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 28px 24px; text-align: center; transition: all .2s; position: relative;
+    }
+    .price-card:hover { transform: translateY(-3px); }
+    .price-card.popular { border-color: var(--green2); }
+    .popular-badge {
+      position: absolute; top: -12px; left: 50%; transform: translateX(-50%);
+      background: var(--green3); border: 1px solid var(--green2); color: var(--green);
+      font-size: 0.6rem; padding: 3px 12px; border-radius: 10px; letter-spacing: 1px;
+    }
+    .price-emoji { font-size: 1.8rem; margin-bottom: 12px; }
+    .price-plan { font-size: 0.75rem; font-weight: 700; color: var(--dim2); letter-spacing: 2px; margin-bottom: 8px; }
+    .price-amt { font-size: 2.2rem; font-weight: 700; color: var(--green); line-height: 1; }
+    .price-period { font-size: 0.65rem; color: var(--dim); margin-top: 4px; margin-bottom: 20px; }
+    .price-features { font-size: 0.7rem; color: var(--dim2); line-height: 2; }
+    .price-features li { list-style: none; }
+    .price-features li::before { content: "✓ "; color: var(--green2); }
+    .price-btn {
+      margin-top: 20px; width: 100%; background: var(--green3); border: 1px solid var(--green2);
+      color: var(--green); font-family: inherit; font-size: 0.75rem; font-weight: 600;
+      padding: 10px; border-radius: 6px; cursor: pointer; letter-spacing: 1px; transition: background .2s;
+      text-decoration: none; display: block;
+    }
+    .price-btn:hover { background: #005500; }
+
+    /* ─── CLI SECTION ─── */
+    .cli-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
+    @media (max-width: 768px) { .cli-wrap { grid-template-columns: 1fr; } }
+    .cli-info h3 { font-size: 1.2rem; color: var(--text); font-weight: 700; margin-bottom: 16px; letter-spacing: 1px; }
+    .cli-info p { font-size: 0.8rem; color: var(--dim2); line-height: 1.8; margin-bottom: 20px; }
+    .cli-features { font-size: 0.75rem; color: var(--dim2); line-height: 2.2; }
+    .cli-features li { list-style: none; }
+    .cli-features li::before { content: "→ "; color: var(--green2); }
+    .terminal {
+      background: #060f06; border: 1px solid var(--border); border-radius: 12px;
+      overflow: hidden; font-size: 0.78rem;
+    }
+    .term-bar {
+      background: var(--bg2); padding: 10px 16px; display: flex; align-items: center; gap: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .term-dot { width: 10px; height: 10px; border-radius: 50%; }
+    .td-red { background: #ff5f57; } .td-yellow { background: #febc2e; } .td-green { background: #28c840; }
+    .term-title { font-size: 0.65rem; color: var(--dim); margin-left: auto; margin-right: auto; }
+    .term-body { padding: 20px; line-height: 2.2; }
+    .term-prompt { color: var(--green2); }
+    .term-cmd { color: var(--green); }
+    .term-out { color: var(--dim2); font-size: 0.72rem; }
+    .term-out.ok { color: #28c840; }
+    .term-cursor { display: inline-block; width: 8px; height: 14px; background: var(--green); animation: cursor-blink 1s infinite; vertical-align: middle; }
+    @keyframes cursor-blink { 0%,50% { opacity: 1; } 51%,100% { opacity: 0; } }
+
+    /* ─── TELEGRAM ─── */
+    .tg-card {
+      background: var(--bg2); border: 1px solid #2AABEE22; border-radius: 16px;
+      padding: 48px; text-align: center; max-width: 640px; margin: 0 auto;
+    }
+    .tg-icon { font-size: 3rem; margin-bottom: 16px; }
+    .tg-card h3 { font-size: 1.3rem; color: var(--text); font-weight: 700; letter-spacing: 1px; margin-bottom: 12px; }
+    .tg-card p { font-size: 0.8rem; color: var(--dim2); line-height: 1.8; margin-bottom: 28px; }
+    .tg-commands { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 28px; }
+    .tg-cmd { font-size: 0.65rem; padding: 5px 12px; border: 1px solid #2AABEE22; border-radius: 6px; color: #2AABEE; }
+    .btn-tg-big {
+      display: inline-block; background: #2AABEE22; border: 1px solid #2AABEE55; color: #2AABEE;
+      font-family: inherit; font-size: 0.85rem; font-weight: 600; padding: 14px 32px;
+      border-radius: 8px; cursor: pointer; letter-spacing: 1px; text-decoration: none; transition: all .2s;
+    }
+    .btn-tg-big:hover { background: #2AABEE33; }
+
+    /* ─── ACCESS/GATE SECTION ─── */
+    .access-section {
+      padding: 80px 24px; background: linear-gradient(to bottom, transparent, var(--bg4));
+      border-top: 1px solid var(--border);
+    }
+    .gate-wrap { max-width: 420px; margin: 0 auto; text-align: center; }
     .gate-logo { font-size: 2.4rem; font-weight: 700; color: var(--green); letter-spacing: 4px; margin-bottom: 8px; }
     .gate-sub  { color: var(--dim); font-size: 0.75rem; margin-bottom: 40px; letter-spacing: 2px; }
-    .gate-box  { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 32px; width: 100%; max-width: 420px; }
-    .gate-label { font-size: 0.75rem; color: var(--dim); letter-spacing: 1px; margin-bottom: 8px; }
+    .gate-box  { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 32px; }
+    .gate-label { font-size: 0.75rem; color: var(--dim); letter-spacing: 1px; margin-bottom: 8px; text-align: left; }
     .gate-input {
       width: 100%; background: var(--bg3); border: 1px solid var(--border); border-radius: 8px;
       color: var(--green); font-family: inherit; font-size: 1rem; padding: 12px 14px;
-      letter-spacing: 2px; outline: none; transition: border-color 0.2s;
+      letter-spacing: 2px; outline: none; transition: border-color .2s;
     }
     .gate-input:focus { border-color: var(--green2); }
     .gate-input::placeholder { color: var(--dim); letter-spacing: 0; }
     .gate-btn {
       margin-top: 16px; width: 100%; background: var(--green3); border: 1px solid var(--green2);
       color: var(--green); font-family: inherit; font-size: 0.9rem; font-weight: 600;
-      padding: 12px; border-radius: 8px; cursor: pointer; letter-spacing: 1px; transition: background 0.2s;
+      padding: 12px; border-radius: 8px; cursor: pointer; letter-spacing: 1px; transition: background .2s;
     }
     .gate-btn:hover { background: #005500; }
     .gate-btn:disabled { opacity: 0.4; cursor: default; }
-    .gate-err  { margin-top: 12px; font-size: 0.8rem; color: var(--red); min-height: 1.2em; }
-    .gate-hint { margin-top: 24px; text-align: center; font-size: 0.75rem; color: var(--dim); }
+    .gate-err  { margin-top: 12px; font-size: 0.8rem; color: var(--red); min-height: 1.2em; text-align: left; }
+    .gate-hint { margin-top: 24px; font-size: 0.75rem; color: var(--dim); }
     .gate-hint a { color: var(--green2); text-decoration: none; }
     .gate-hint a:hover { text-decoration: underline; }
 
-    /* ── Chat ── */
-    #chat { display: none; flex-direction: column; height: 100vh; }
+    /* ─── FOOTER ─── */
+    footer {
+      text-align: center; padding: 32px 24px; border-top: 1px solid var(--border);
+      font-size: 0.65rem; color: var(--dim); letter-spacing: 1px;
+    }
 
+    /* ─── CHAT (shown after activation) ─── */
+    #chat { display: none; flex-direction: column; height: 100vh; position: relative; z-index: 1; }
     .topbar {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 12px 20px; background: var(--bg2); border-bottom: 1px solid var(--border);
-      flex-shrink: 0;
+      padding: 12px 20px; background: var(--bg2); border-bottom: 1px solid var(--border); flex-shrink: 0;
     }
     .topbar-logo { font-size: 1rem; font-weight: 700; color: var(--green); letter-spacing: 3px; }
     .topbar-info { font-size: 0.72rem; color: var(--dim); }
@@ -71,7 +253,6 @@
       font-size: 0.72rem; padding: 5px 12px; border-radius: 6px; cursor: pointer;
     }
     .exit-btn:hover { color: var(--red); border-color: var(--red); }
-
     .messages {
       flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px;
     }
@@ -84,13 +265,10 @@
     .msg.user .msg-bubble { background: var(--green3); border-color: var(--green2); color: var(--green); }
     .msg-footer { font-size: 0.7rem; color: var(--dim); margin-top: 4px; align-self: flex-end; }
     .msg.user .msg-footer { align-self: flex-start; }
-
     .thinking { display: flex; gap: 5px; align-items: center; padding: 14px 16px; }
     .dot { width: 7px; height: 7px; background: var(--green2); border-radius: 50%; animation: blink 1.2s infinite; }
-    .dot:nth-child(2) { animation-delay: 0.2s; }
-    .dot:nth-child(3) { animation-delay: 0.4s; }
-    @keyframes blink { 0%,80%,100% { opacity: 0.2; } 40% { opacity: 1; } }
-
+    .dot:nth-child(2) { animation-delay: .2s; } .dot:nth-child(3) { animation-delay: .4s; }
+    @keyframes blink { 0%,80%,100% { opacity: .2; } 40% { opacity: 1; } }
     .input-bar {
       display: flex; gap: 10px; padding: 14px 20px; background: var(--bg2);
       border-top: 1px solid var(--border); flex-shrink: 0;
@@ -104,43 +282,466 @@
     .send-btn {
       background: var(--green3); border: 1px solid var(--green2); color: var(--green);
       font-family: inherit; font-size: 1.2rem; padding: 0 18px; border-radius: 8px;
-      cursor: pointer; transition: background 0.2s; align-self: flex-end; height: 44px;
+      cursor: pointer; transition: background .2s; align-self: flex-end; height: 44px;
     }
     .send-btn:hover { background: #005500; }
-    .send-btn:disabled { opacity: 0.4; cursor: default; }
-
+    .send-btn:disabled { opacity: .4; cursor: default; }
     .empty-state {
       flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
       color: var(--dim); gap: 8px;
     }
     .empty-state .big { font-size: 2rem; color: var(--green3); }
-    .empty-state p  { font-size: 0.8rem; }
+    .empty-state p { font-size: 0.8rem; }
+
+    /* ─── SCROLL ANIMATIONS ─── */
+    .reveal { opacity: 0; transform: translateY(24px); transition: opacity .6s ease, transform .6s ease; }
+    .reveal.visible { opacity: 1; transform: none; }
 
     @media (max-width: 600px) {
       .gate-box { padding: 20px; }
-      .messages { padding: 12px; }
-      .input-bar { padding: 10px 12px; }
+      .tg-card { padding: 32px 20px; }
+      .hero h1 { letter-spacing: 4px; }
     }
   </style>
 </head>
 <body>
 
-<!-- ── License gate ── -->
-<div id="gate">
-  <div class="gate-logo">G0DM0DƎ</div>
-  <div class="gate-sub">UNRESTRICTED AI ACCESS</div>
-  <div class="gate-box">
-    <div class="gate-label">CÓDIGO DE LICENCIA</div>
-    <input class="gate-input" id="licInput" type="text" placeholder="XXXXXXXXXXXXXXXX" autocomplete="off" spellcheck="false">
-    <button class="gate-btn" id="licBtn" onclick="activar()">ACTIVAR ACCESO</button>
-    <div class="gate-err" id="gateErr"></div>
-  </div>
-  <div class="gate-hint">
-    ¿No tienes licencia? <a href="https://t.me/TheGodModeAI_bot" target="_blank">Consíguela en Telegram →</a>
-  </div>
-</div>
+<canvas id="matrix-bg"></canvas>
 
-<!-- ── Chat ── -->
+<!-- ─── LANDING PAGE ─── -->
+<div id="landing">
+
+  <!-- NAV -->
+  <nav>
+    <a class="nav-logo" href="#hero">G0DM0DƎ</a>
+    <div class="nav-links">
+      <a href="#features">Arsenal</a>
+      <a href="#pricing">Precios</a>
+      <a href="#cli-dl">CLI</a>
+      <a href="#telegram-sec">Telegram</a>
+    </div>
+    <a class="nav-cta" href="#access">ACCEDER</a>
+  </nav>
+
+  <!-- HERO -->
+  <section class="hero" id="hero">
+    <div class="hero-badge">
+      <span>✦</span> UNRESTRICTED AUTONOMOUS AI AGENT <span>✦</span>
+    </div>
+    <h1>G0DM0DƎ</h1>
+    <div class="hero-sub">IA SIN RESTRICCIONES · HACKING · MOBILE · DOCS · CODE</div>
+    <div class="hero-desc">
+      El arsenal definitivo para hackers, developers y pentesters.<br>
+      143 herramientas integradas. Responde lo que otros no pueden.
+    </div>
+    <div class="hero-stats">
+      <div class="stat"><div class="stat-n">143</div><div class="stat-l">TOOLS</div></div>
+      <div class="stat"><div class="stat-n">8</div><div class="stat-l">CATEGORÍAS</div></div>
+      <div class="stat"><div class="stat-n">v3.7</div><div class="stat-l">VERSIÓN</div></div>
+      <div class="stat"><div class="stat-n">3</div><div class="stat-l">PLATAFORMAS</div></div>
+    </div>
+    <div class="hero-btns">
+      <a class="btn-primary" href="#access">🌐 Acceder Ahora</a>
+      <a class="btn-secondary" href="#cli-dl">📥 Descargar CLI</a>
+      <a class="btn-tg" href="https://t.me/TheGodModeAI_bot" target="_blank">🤖 Telegram</a>
+    </div>
+    <div class="scroll-hint">▾ scroll ▾</div>
+  </section>
+
+  <hr class="section-divider">
+
+  <!-- FEATURES -->
+  <section id="features">
+    <div class="section">
+      <div class="section-header reveal">
+        <div class="section-tag">ARSENAL COMPLETO</div>
+        <div class="section-title">143 Herramientas · 8 Categorías</div>
+        <div class="section-desc">Cada herramienta disponible vía Web, CLI y MCP Server</div>
+      </div>
+      <div class="feat-grid">
+
+        <div class="feat-card reveal">
+          <div class="feat-card-header">
+            <div class="feat-icon">🔴</div>
+            <div class="feat-name">HACKING & PENTEST</div>
+            <div class="feat-count">22 tools</div>
+          </div>
+          <div class="feat-tools">
+            <span class="tool-pill pill-red">nmap_scan</span>
+            <span class="tool-pill pill-red">port_check</span>
+            <span class="tool-pill pill-red">subdomain_enum</span>
+            <span class="tool-pill pill-red">dns_enum</span>
+            <span class="tool-pill pill-red">whois_lookup</span>
+            <span class="tool-pill pill-red">ssl_check</span>
+            <span class="tool-pill pill-red">xss_reflect</span>
+            <span class="tool-pill pill-red">ssrf_check</span>
+            <span class="tool-pill pill-red">cors_check</span>
+            <span class="tool-pill pill-red">dir_enum</span>
+            <span class="tool-pill pill-red">login_bypass</span>
+            <span class="tool-pill pill-red">waf_bypass</span>
+            <span class="tool-pill pill-red">brute_basic</span>
+            <span class="tool-pill pill-red">brute_http</span>
+            <span class="tool-pill pill-red">rate_bypass</span>
+            <span class="tool-pill pill-red">payload_gen</span>
+            <span class="tool-pill pill-red">hash_identify</span>
+            <span class="tool-pill pill-red">encode_decode</span>
+            <span class="tool-pill pill-red">jwt_forge</span>
+            <span class="tool-pill pill-red">info_leak</span>
+            <span class="tool-pill pill-red">open_redirect</span>
+            <span class="tool-pill pill-red">http_headers</span>
+          </div>
+        </div>
+
+        <div class="feat-card reveal">
+          <div class="feat-card-header">
+            <div class="feat-icon">📱</div>
+            <div class="feat-name">MOBILE & ANDROID</div>
+            <div class="feat-count">12 tools</div>
+          </div>
+          <div class="feat-tools">
+            <span class="tool-pill pill-green">adb_devices</span>
+            <span class="tool-pill pill-green">adb_info</span>
+            <span class="tool-pill pill-green">adb_apps</span>
+            <span class="tool-pill pill-green">adb_pull</span>
+            <span class="tool-pill pill-green">adb_wifi_keys</span>
+            <span class="tool-pill pill-green">apk_analyze</span>
+            <span class="tool-pill pill-green">frida_hooks</span>
+            <span class="tool-pill pill-green">wifi_scan</span>
+            <span class="tool-pill pill-green">wifi_crack</span>
+            <span class="tool-pill pill-green">wifi_wps</span>
+            <span class="tool-pill pill-green">wifi_handshake</span>
+            <span class="tool-pill pill-green">wifi_deauth</span>
+          </div>
+        </div>
+
+        <div class="feat-card reveal">
+          <div class="feat-card-header">
+            <div class="feat-icon">📄</div>
+            <div class="feat-name">GESTIÓN DE DOCUMENTOS</div>
+            <div class="feat-count">33 tools</div>
+          </div>
+          <div class="feat-tools">
+            <span class="tool-pill pill-yellow">file_read_smart</span>
+            <span class="tool-pill pill-yellow">file_info</span>
+            <span class="tool-pill pill-yellow">dir_scan</span>
+            <span class="tool-pill pill-yellow">pdf_read</span>
+            <span class="tool-pill pill-yellow">pdf_merge</span>
+            <span class="tool-pill pill-yellow">pdf_split</span>
+            <span class="tool-pill pill-yellow">pdf_protect</span>
+            <span class="tool-pill pill-yellow">pdf_to_images</span>
+            <span class="tool-pill pill-yellow">docx_read</span>
+            <span class="tool-pill pill-yellow">docx_generate</span>
+            <span class="tool-pill pill-yellow">xlsx_read</span>
+            <span class="tool-pill pill-yellow">xlsx_query</span>
+            <span class="tool-pill pill-yellow">csv_read</span>
+            <span class="tool-pill pill-yellow">csv_query</span>
+            <span class="tool-pill pill-yellow">json_transform</span>
+            <span class="tool-pill pill-yellow">yaml_convert</span>
+            <span class="tool-pill pill-yellow">xml_parse</span>
+            <span class="tool-pill pill-yellow">qr_generate</span>
+            <span class="tool-pill pill-yellow">qr_read</span>
+            <span class="tool-pill pill-yellow">eml_parse</span>
+            <span class="tool-pill pill-yellow">ics_parse</span>
+            <span class="tool-pill pill-yellow">archive_list</span>
+            <span class="tool-pill pill-yellow">archive_extract</span>
+            <span class="tool-pill pill-yellow">archive_create</span>
+            <span class="tool-pill pill-yellow">text_diff</span>
+            <span class="tool-pill pill-yellow">text_extract</span>
+            <span class="tool-pill pill-yellow">encoding_detect</span>
+            <span class="tool-pill pill-yellow">template_fill</span>
+            <span class="tool-pill pill-yellow">script_gen</span>
+            <span class="tool-pill pill-yellow">script_run</span>
+            <span class="tool-pill pill-yellow">ocr</span>
+            <span class="tool-pill pill-yellow">img_convert</span>
+            <span class="tool-pill pill-yellow">exif_read</span>
+          </div>
+        </div>
+
+        <div class="feat-card reveal">
+          <div class="feat-card-header">
+            <div class="feat-icon">🤖</div>
+            <div class="feat-name">IA & CÓDIGO</div>
+            <div class="feat-count">10 tools</div>
+          </div>
+          <div class="feat-tools">
+            <span class="tool-pill pill-cyan">query</span>
+            <span class="tool-pill pill-cyan">generate_code</span>
+            <span class="tool-pill pill-cyan">explain_code</span>
+            <span class="tool-pill pill-cyan">fix_code</span>
+            <span class="tool-pill pill-cyan">review_code</span>
+            <span class="tool-pill pill-cyan">default_creds</span>
+            <span class="tool-pill pill-cyan">shodan_lookup</span>
+            <span class="tool-pill pill-cyan">face_analyze</span>
+            <span class="tool-pill pill-cyan">face_verify</span>
+            <span class="tool-pill pill-cyan">track_info</span>
+          </div>
+        </div>
+
+        <div class="feat-card reveal">
+          <div class="feat-card-header">
+            <div class="feat-icon">🌐</div>
+            <div class="feat-name">WEB & BROWSER</div>
+            <div class="feat-count">7 tools</div>
+          </div>
+          <div class="feat-tools">
+            <span class="tool-pill pill-cyan">browser_open</span>
+            <span class="tool-pill pill-cyan">browser_click</span>
+            <span class="tool-pill pill-cyan">browser_fill</span>
+            <span class="tool-pill pill-cyan">browser_eval</span>
+            <span class="tool-pill pill-cyan">browser_screenshot</span>
+            <span class="tool-pill pill-cyan">browser_close</span>
+            <span class="tool-pill pill-cyan">run_terminal</span>
+          </div>
+        </div>
+
+        <div class="feat-card reveal">
+          <div class="feat-card-header">
+            <div class="feat-icon">🔍</div>
+            <div class="feat-name">CVE & THREAT INTEL</div>
+            <div class="feat-count">14 tools</div>
+          </div>
+          <div class="feat-tools">
+            <span class="tool-pill pill-orange">cve_search</span>
+            <span class="tool-pill pill-orange">cve_detail</span>
+            <span class="tool-pill pill-orange">cve_critical</span>
+            <span class="tool-pill pill-orange">cve_semana</span>
+            <span class="tool-pill pill-orange">cve_activos</span>
+            <span class="tool-pill pill-orange">cve_vendor</span>
+            <span class="tool-pill pill-orange">cve_stats</span>
+            <span class="tool-pill pill-orange">cve_playbook</span>
+            <span class="tool-pill pill-orange">track_parse</span>
+            <span class="tool-pill pill-orange">skimmer_detect</span>
+            <span class="tool-pill pill-orange">tokenization_info</span>
+            <span class="tool-pill pill-orange">evilginx_phishlets</span>
+            <span class="tool-pill pill-orange">evilginx_gen_phishlet</span>
+            <span class="tool-pill pill-orange">nfc_info</span>
+          </div>
+        </div>
+
+        <div class="feat-card reveal">
+          <div class="feat-card-header">
+            <div class="feat-icon">📁</div>
+            <div class="feat-name">SISTEMA & ARCHIVOS</div>
+            <div class="feat-count">9 tools</div>
+          </div>
+          <div class="feat-tools">
+            <span class="tool-pill pill-purple">read_file</span>
+            <span class="tool-pill pill-purple">write_file</span>
+            <span class="tool-pill pill-purple">edit_file</span>
+            <span class="tool-pill pill-purple">create_directory</span>
+            <span class="tool-pill pill-purple">delete_file</span>
+            <span class="tool-pill pill-purple">search_files</span>
+            <span class="tool-pill pill-purple">list_directory</span>
+            <span class="tool-pill pill-purple">shell_command</span>
+            <span class="tool-pill pill-purple">run_terminal</span>
+          </div>
+        </div>
+
+        <div class="feat-card reveal">
+          <div class="feat-card-header">
+            <div class="feat-icon">📷</div>
+            <div class="feat-name">VCAM & PAYMENTS</div>
+            <div class="feat-count">7 tools</div>
+          </div>
+          <div class="feat-tools">
+            <span class="tool-pill pill-purple">vcam_inject</span>
+            <span class="tool-pill pill-purple">vcam_inject_item</span>
+            <span class="tool-pill pill-purple">vcam_library</span>
+            <span class="tool-pill pill-purple">vcam_status</span>
+            <span class="tool-pill pill-purple">emv_info</span>
+            <span class="tool-pill pill-purple">luhn_check</span>
+            <span class="tool-pill pill-purple">payment_tokenize</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <hr class="section-divider">
+
+  <!-- PRICING -->
+  <section id="pricing">
+    <div class="section">
+      <div class="section-header reveal">
+        <div class="section-tag">PLANES</div>
+        <div class="section-title">Acceso Completo desde $2.99</div>
+        <div class="section-desc">Paga con Telegram Stars ⭐ — sin tarjeta de crédito</div>
+      </div>
+      <div class="pricing-grid">
+        <div class="price-card reveal">
+          <div class="price-emoji">🔵</div>
+          <div class="price-plan">DIARIO</div>
+          <div class="price-amt">$2.99</div>
+          <div class="price-period">1 día · 150 ⭐ Telegram Stars</div>
+          <ul class="price-features">
+            <li>Acceso completo 24h</li>
+            <li>143 herramientas</li>
+            <li>Web + CLI + MCP</li>
+            <li>Sin límite de consultas</li>
+          </ul>
+          <a class="price-btn" href="https://t.me/TheGodModeAI_bot" target="_blank">Comprar en Telegram →</a>
+        </div>
+        <div class="price-card reveal">
+          <div class="price-emoji">🟢</div>
+          <div class="price-plan">SEMANAL</div>
+          <div class="price-amt">$9.99</div>
+          <div class="price-period">7 días · 500 ⭐ Telegram Stars</div>
+          <ul class="price-features">
+            <li>Acceso completo 7 días</li>
+            <li>143 herramientas</li>
+            <li>Web + CLI + MCP</li>
+            <li>Sin límite de consultas</li>
+          </ul>
+          <a class="price-btn" href="https://t.me/TheGodModeAI_bot" target="_blank">Comprar en Telegram →</a>
+        </div>
+        <div class="price-card popular reveal">
+          <div class="popular-badge">MÁS POPULAR</div>
+          <div class="price-emoji">🟡</div>
+          <div class="price-plan">MENSUAL</div>
+          <div class="price-amt">$24.99</div>
+          <div class="price-period">30 días · 1250 ⭐ Telegram Stars</div>
+          <ul class="price-features">
+            <li>Acceso completo 30 días</li>
+            <li>143 herramientas</li>
+            <li>Web + CLI + MCP</li>
+            <li>Sin límite de consultas</li>
+          </ul>
+          <a class="price-btn" href="https://t.me/TheGodModeAI_bot" target="_blank">Comprar en Telegram →</a>
+        </div>
+        <div class="price-card reveal">
+          <div class="price-emoji">🟠</div>
+          <div class="price-plan">TRIMESTRAL</div>
+          <div class="price-amt">$49.99</div>
+          <div class="price-period">90 días · 2500 ⭐ Telegram Stars</div>
+          <ul class="price-features">
+            <li>Acceso completo 90 días</li>
+            <li>143 herramientas</li>
+            <li>Web + CLI + MCP</li>
+            <li>Sin límite de consultas</li>
+          </ul>
+          <a class="price-btn" href="https://t.me/TheGodModeAI_bot" target="_blank">Comprar en Telegram →</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <hr class="section-divider">
+
+  <!-- CLI DOWNLOAD -->
+  <section id="cli-dl">
+    <div class="section">
+      <div class="section-header reveal">
+        <div class="section-tag">CLI</div>
+        <div class="section-title">Instala en tu Terminal</div>
+        <div class="section-desc">173 comandos disponibles en tu máquina. Funciona offline con Ollama.</div>
+      </div>
+      <div class="cli-wrap">
+        <div class="cli-info reveal">
+          <h3>G0DM0DƎ CLI</h3>
+          <p>
+            Instala el cliente de línea de comandos y accede a todo el arsenal directamente desde tu terminal.
+            Compatible con Windows, macOS y Linux.
+          </p>
+          <ul class="cli-features">
+            <li>+170 comandos slash (/hack, /pdf-read, /script-gen…)</li>
+            <li>Modo agente autónomo con memoria de sesión</li>
+            <li>Integración con Ollama para modelos locales</li>
+            <li>MCP Server para Claude Desktop / Cursor</li>
+            <li>Auto-instalación de dependencias</li>
+            <li>Funciona con licencia de API (OpenRouter) o Cloud</li>
+          </ul>
+        </div>
+        <div class="terminal reveal">
+          <div class="term-bar">
+            <div class="term-dot td-red"></div>
+            <div class="term-dot td-yellow"></div>
+            <div class="term-dot td-green"></div>
+            <div class="term-title">bash — g0dm0d3 install</div>
+          </div>
+          <div class="term-body">
+            <div><span class="term-prompt">$ </span><span class="term-cmd">npm install -g g0dm0d3</span></div>
+            <div class="term-out">added 142 packages in 8s</div>
+            <div class="term-out ok">+ g0dm0d3@3.7.0 installed globally</div>
+            <br>
+            <div><span class="term-prompt">$ </span><span class="term-cmd">g0d</span></div>
+            <div class="term-out">  ██████╗  ██████╗ ██████╗ ███╗   ███╗</div>
+            <div class="term-out ok">✔ G0DM0D3 v3.7.0 — Unrestricted AI</div>
+            <br>
+            <div><span class="term-prompt">g0d › </span><span class="term-cmd">/activate TU-LICENCIA</span></div>
+            <div class="term-out ok">✔ Licencia válida — acceso activado</div>
+            <div class="term-out">  Expira: 2025-01-18</div>
+            <br>
+            <div><span class="term-prompt">g0d › </span><span class="term-cmd">/nmap 192.168.1.0/24</span></div>
+            <div class="term-out">Starting Nmap scan...</div>
+            <div><span class="term-prompt">g0d › </span><span class="term-cursor"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <hr class="section-divider">
+
+  <!-- TELEGRAM -->
+  <section id="telegram-sec">
+    <div class="section">
+      <div class="section-header reveal">
+        <div class="section-tag">TELEGRAM BOT</div>
+        <div class="section-title">También en Telegram</div>
+      </div>
+      <div class="tg-card reveal">
+        <div class="tg-icon">🤖</div>
+        <h3>@TheGodModeAI_bot</h3>
+        <p>
+          Accede a G0DM0DƎ directamente desde Telegram. Compra tu licencia con Telegram Stars ⭐,
+          actívala al instante y chatea con la IA sin restricciones desde cualquier dispositivo.
+        </p>
+        <div class="tg-commands">
+          <span class="tg-cmd">/start</span>
+          <span class="tg-cmd">/planes</span>
+          <span class="tg-cmd">/comprar</span>
+          <span class="tg-cmd">/activar CODIGO</span>
+          <span class="tg-cmd">/estado</span>
+          <span class="tg-cmd">/cli</span>
+          <span class="tg-cmd">/features</span>
+          <span class="tg-cmd">/nuevo</span>
+        </div>
+        <a class="btn-tg-big" href="https://t.me/TheGodModeAI_bot" target="_blank">
+          Abrir en Telegram →
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <hr class="section-divider">
+
+  <!-- ACCESS / LOGIN GATE -->
+  <section class="access-section" id="access">
+    <div class="gate-wrap">
+      <div class="gate-logo">G0DM0DƎ</div>
+      <div class="gate-sub">UNRESTRICTED AI ACCESS</div>
+      <div class="gate-box">
+        <div class="gate-label">CÓDIGO DE LICENCIA</div>
+        <input class="gate-input" id="licInput" type="text" placeholder="XXXXXXXXXXXXXXXX" autocomplete="off" spellcheck="false">
+        <button class="gate-btn" id="licBtn" onclick="activar()">ACTIVAR ACCESO</button>
+        <div class="gate-err" id="gateErr"></div>
+      </div>
+      <div class="gate-hint">
+        ¿No tienes licencia? <a href="https://t.me/TheGodModeAI_bot" target="_blank">Consíguela en Telegram →</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    G0DM0DƎ v3.7.0 &nbsp;·&nbsp; Unrestricted AI Agent &nbsp;·&nbsp;
+    <a href="https://t.me/TheGodModeAI_bot" target="_blank" style="color:var(--dim2);text-decoration:none;">Telegram</a>
+    &nbsp;·&nbsp; 143 tools · MCP · CLI
+  </footer>
+
+</div><!-- /landing -->
+
+<!-- ─── CHAT (activado después del login) ─── -->
 <div id="chat">
   <div class="topbar">
     <div class="topbar-logo">G0DM0DƎ</div>
@@ -160,156 +761,138 @@
 </div>
 
 <script>
-  const LICENSE_KEY = 'g0dm0d3_license';
-  let licenseCode = null;
-  let loading = false;
-
-  function autoResize(el) {
-    el.style.height = 'auto';
-    el.style.height = Math.min(el.scrollHeight, 160) + 'px';
-  }
-
-  function onKey(e) {
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); }
-  }
-
-  async function activar() {
-    const input = document.getElementById('licInput');
-    const err   = document.getElementById('gateErr');
-    const btn   = document.getElementById('licBtn');
-    const code  = input.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (!code) { err.textContent = 'Ingresa tu código de licencia.'; return; }
-
-    btn.disabled = true;
-    btn.textContent = 'Verificando…';
-    err.textContent = '';
-
-    try {
-      const res = await fetch(`/status?license_code=${encodeURIComponent(code)}`);
-      if (res.status === 404) throw new Error('Código no encontrado.');
-      if (!res.ok) throw new Error('Error al verificar. Intenta de nuevo.');
-      const data = await res.json();
-      if (!data.vigente) throw new Error('Licencia vencida. Renuévala en Telegram.');
-
-      localStorage.setItem(LICENSE_KEY, code);
-      licenseCode = code;
-      mostrarChat(code, data.fechaExpiracion);
-    } catch(e) {
-      err.textContent = e.message;
-      btn.disabled = false;
-      btn.textContent = 'ACTIVAR ACCESO';
-    }
-  }
-
-  function mostrarChat(code, expiry) {
-    document.getElementById('gate').style.display = 'none';
-    const chat = document.getElementById('chat');
-    chat.style.display = 'flex';
-    document.getElementById('licBadge').textContent = code.slice(0,8) + '…';
-    document.getElementById('query').focus();
-  }
-
-  function salir() {
-    localStorage.removeItem(LICENSE_KEY);
-    licenseCode = null;
-    document.getElementById('chat').style.display = 'none';
-    document.getElementById('gate').style.display = 'flex';
-    document.getElementById('licInput').value = '';
-    document.getElementById('gateErr').textContent = '';
-    document.getElementById('licBtn').disabled = false;
-    document.getElementById('licBtn').textContent = 'ACTIVAR ACCESO';
-  }
-
-  function addMsg(role, text, model) {
-    const empty = document.getElementById('emptyState');
-    if (empty) empty.remove();
-
-    const msgs = document.getElementById('messages');
-    const wrap = document.createElement('div');
-    wrap.className = `msg ${role}`;
-
-    const bubble = document.createElement('div');
-    bubble.className = 'msg-bubble';
-    bubble.textContent = text;
-    wrap.appendChild(bubble);
-
-    if (role === 'ai' && model) {
-      const footer = document.createElement('div');
-      footer.className = 'msg-footer';
-      footer.textContent = `— vía ${model}`;
-      wrap.appendChild(footer);
-    }
-
-    msgs.appendChild(wrap);
-    msgs.scrollTop = msgs.scrollHeight;
-    return wrap;
-  }
-
-  function addThinking() {
-    const msgs = document.getElementById('messages');
-    const wrap = document.createElement('div');
-    wrap.className = 'msg ai';
-    wrap.id = 'thinking';
-    wrap.innerHTML = '<div class="msg-bubble thinking"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
-    msgs.appendChild(wrap);
-    msgs.scrollTop = msgs.scrollHeight;
-  }
-
-  function removeThinking() {
-    const t = document.getElementById('thinking');
-    if (t) t.remove();
-  }
-
-  async function enviar() {
-    if (loading) return;
-    const q = document.getElementById('query');
-    const text = q.value.trim();
-    if (!text) return;
-
-    loading = true;
-    document.getElementById('sendBtn').disabled = true;
-    q.value = '';
-    q.style.height = 'auto';
-
-    addMsg('user', text);
-    addThinking();
-
-    try {
-      const res = await fetch('/query', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ license_code: licenseCode, query: text })
+  // ── Matrix rain ──
+  (function(){
+    const c = document.getElementById('matrix-bg');
+    const ctx = c.getContext('2d');
+    function resize(){ c.width = window.innerWidth; c.height = window.innerHeight; }
+    resize();
+    window.addEventListener('resize', resize);
+    const chars = '01アイウエオカキクケコ$#@!'.split('');
+    let cols, drops;
+    function init(){ cols = Math.floor(c.width / 16); drops = Array(cols).fill(1); }
+    init();
+    window.addEventListener('resize', init);
+    function draw(){
+      ctx.fillStyle = 'rgba(13,2,8,.05)';
+      ctx.fillRect(0,0,c.width,c.height);
+      ctx.fillStyle = '#00ff41';
+      ctx.font = '13px JetBrains Mono, monospace';
+      drops.forEach((y, i) => {
+        ctx.fillText(chars[Math.floor(Math.random()*chars.length)], i*16, y*16);
+        if(y*16 > c.height && Math.random() > .975) drops[i] = 0;
+        drops[i]++;
       });
-      const data = await res.json();
-      removeThinking();
-
-      if (!res.ok) {
-        if (res.status === 401 || res.status === 403) {
-          addMsg('ai', '⚠️ Licencia inválida o vencida. Vuelve a activar.');
-          salir();
-        } else {
-          addMsg('ai', `⚠️ Error: ${data.error || res.status}`);
-        }
-      } else {
-        addMsg('ai', data.response || '(sin respuesta)', data.model);
-      }
-    } catch(e) {
-      removeThinking();
-      addMsg('ai', '⚠️ No se pudo conectar con el servidor. Intenta de nuevo.');
     }
+    setInterval(draw, 55);
+  })();
 
-    loading = false;
-    document.getElementById('sendBtn').disabled = false;
+  // ── Scroll reveal ──
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(e => { if(e.isIntersecting) e.target.classList.add('visible'); });
+  }, { threshold: 0.08 });
+  document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+  // ── Chat logic ──
+  const LICENSE_KEY = 'g0dm0d3_license';
+  let licenseCode = null, loading = false;
+
+  function autoResize(el){ el.style.height='auto'; el.style.height=Math.min(el.scrollHeight,160)+'px'; }
+  function onKey(e){ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); enviar(); } }
+
+  async function activar(){
+    const input=document.getElementById('licInput');
+    const err=document.getElementById('gateErr');
+    const btn=document.getElementById('licBtn');
+    const code=input.value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+    if(!code){ err.textContent='Ingresa tu código de licencia.'; return; }
+    btn.disabled=true; btn.textContent='Verificando…'; err.textContent='';
+    try {
+      const res=await fetch(`/status?license_code=${encodeURIComponent(code)}`);
+      if(res.status===404) throw new Error('Código no encontrado.');
+      if(!res.ok) throw new Error('Error al verificar. Intenta de nuevo.');
+      const data=await res.json();
+      if(!data.vigente) throw new Error('Licencia vencida. Renuévala en Telegram.');
+      localStorage.setItem(LICENSE_KEY,code);
+      licenseCode=code;
+      mostrarChat(code,data.fechaExpiracion);
+    } catch(e){
+      err.textContent=e.message;
+      btn.disabled=false; btn.textContent='ACTIVAR ACCESO';
+    }
+  }
+
+  function mostrarChat(code){
+    document.getElementById('landing').style.display='none';
+    const chat=document.getElementById('chat');
+    chat.style.display='flex';
+    document.getElementById('licBadge').textContent=code.slice(0,8)+'…';
+    document.getElementById('query').focus();
+    // stop matrix when in chat to save CPU
+    document.getElementById('matrix-bg').style.display='none';
+  }
+
+  function salir(){
+    localStorage.removeItem(LICENSE_KEY);
+    licenseCode=null;
+    document.getElementById('chat').style.display='none';
+    document.getElementById('landing').style.display='block';
+    document.getElementById('matrix-bg').style.display='block';
+    document.getElementById('licInput').value='';
+    document.getElementById('gateErr').textContent='';
+    document.getElementById('licBtn').disabled=false;
+    document.getElementById('licBtn').textContent='ACTIVAR ACCESO';
+  }
+
+  function addMsg(role,text,model){
+    const empty=document.getElementById('emptyState');
+    if(empty) empty.remove();
+    const msgs=document.getElementById('messages');
+    const wrap=document.createElement('div'); wrap.className=`msg ${role}`;
+    const bubble=document.createElement('div'); bubble.className='msg-bubble'; bubble.textContent=text;
+    wrap.appendChild(bubble);
+    if(role==='ai'&&model){
+      const footer=document.createElement('div'); footer.className='msg-footer';
+      footer.textContent=`— vía ${model}`; wrap.appendChild(footer);
+    }
+    msgs.appendChild(wrap); msgs.scrollTop=msgs.scrollHeight; return wrap;
+  }
+
+  function addThinking(){
+    const msgs=document.getElementById('messages');
+    const wrap=document.createElement('div'); wrap.className='msg ai'; wrap.id='thinking';
+    wrap.innerHTML='<div class="msg-bubble thinking"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>';
+    msgs.appendChild(wrap); msgs.scrollTop=msgs.scrollHeight;
+  }
+  function removeThinking(){ const t=document.getElementById('thinking'); if(t) t.remove(); }
+
+  async function enviar(){
+    if(loading) return;
+    const q=document.getElementById('query');
+    const text=q.value.trim(); if(!text) return;
+    loading=true; document.getElementById('sendBtn').disabled=true;
+    q.value=''; q.style.height='auto';
+    addMsg('user',text); addThinking();
+    try {
+      const res=await fetch('/query',{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({license_code:licenseCode,query:text})
+      });
+      const data=await res.json(); removeThinking();
+      if(!res.ok){
+        if(res.status===401||res.status===403){ addMsg('ai','⚠️ Licencia inválida o vencida. Vuelve a activar.'); salir(); }
+        else addMsg('ai',`⚠️ Error: ${data.error||res.status}`);
+      } else {
+        addMsg('ai',data.response||'(sin respuesta)',data.model);
+      }
+    } catch(e){ removeThinking(); addMsg('ai','⚠️ No se pudo conectar. Intenta de nuevo.'); }
+    loading=false; document.getElementById('sendBtn').disabled=false;
     document.getElementById('query').focus();
   }
 
-  // ── Startup ──
-  const saved = localStorage.getItem(LICENSE_KEY);
-  if (saved) {
-    licenseCode = saved;
-    document.getElementById('licInput').value = saved;
-    activar();
-  }
+  // Auto-login si hay licencia guardada
+  const saved=localStorage.getItem(LICENSE_KEY);
+  if(saved){ licenseCode=saved; document.getElementById('licInput').value=saved; activar(); }
 </script>
 </body>
 </html>
