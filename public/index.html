@@ -108,6 +108,47 @@
     .section-desc { font-size: 0.8rem; color: var(--dim2); margin-top: 12px; }
     .section-divider { border: none; border-top: 1px solid var(--border); margin: 0; }
 
+    /* ─── ABOUT / EXPLANATION ─── */
+    .about-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; }
+    .about-card {
+      background: var(--bg2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 28px; transition: border-color .2s;
+    }
+    .about-card:hover { border-color: var(--green2); }
+    .about-card-icon { font-size: 2rem; margin-bottom: 16px; }
+    .about-card-title { font-size: 0.9rem; font-weight: 700; color: var(--green); letter-spacing: 1px; margin-bottom: 10px; }
+    .about-card-text { font-size: 0.75rem; color: var(--dim2); line-height: 1.9; }
+    .about-card-text strong { color: var(--text); }
+
+    /* WHY section */
+    .why-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+    @media (max-width: 768px) { .why-grid { grid-template-columns: 1fr; } }
+    .why-left { padding: 48px; border-right: 1px solid var(--border); }
+    .why-right { padding: 48px; }
+    .why-title { font-size: 1.5rem; font-weight: 700; color: var(--text); letter-spacing: 2px; margin-bottom: 20px; line-height: 1.4; }
+    .why-title span { color: var(--green); }
+    .why-desc { font-size: 0.8rem; color: var(--dim2); line-height: 2; margin-bottom: 28px; }
+    .compare-table { width: 100%; border-collapse: collapse; font-size: 0.72rem; }
+    .compare-table th { text-align: left; color: var(--dim); font-weight: 400; letter-spacing: 1px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .compare-table td { padding: 10px 0; border-bottom: 1px solid var(--border); color: var(--dim2); }
+    .compare-table td:first-child { color: var(--text); }
+    .compare-table .yes { color: var(--green); font-weight: 700; }
+    .compare-table .no  { color: #444; }
+    .compare-table tr:last-child td { border-bottom: none; }
+
+    /* USE CASES */
+    .usecase-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+    .usecase-card {
+      background: var(--bg4); border: 1px solid var(--border); border-radius: 10px;
+      padding: 24px; transition: all .2s;
+    }
+    .usecase-card:hover { border-color: var(--green2); background: #0a1a0a; }
+    .usecase-icon { font-size: 1.6rem; margin-bottom: 12px; }
+    .usecase-title { font-size: 0.8rem; font-weight: 700; color: var(--text); letter-spacing: 1px; margin-bottom: 8px; }
+    .usecase-desc { font-size: 0.7rem; color: var(--dim2); line-height: 1.8; }
+    .usecase-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+    .usecase-tag { font-size: 0.6rem; color: var(--dim); border: 1px solid var(--border); border-radius: 4px; padding: 2px 7px; }
+
     /* ─── FEATURES GRID ─── */
     .feat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
     .feat-card {
@@ -315,6 +356,8 @@
   <nav>
     <a class="nav-logo" href="#hero">G0DM0DƎ</a>
     <div class="nav-links">
+      <a href="#que-es">¿Qué es?</a>
+      <a href="#por-que">¿Por qué?</a>
       <a href="#features">Arsenal</a>
       <a href="#pricing">Precios</a>
       <a href="#cli-dl">CLI</a>
@@ -346,6 +389,224 @@
       <a class="btn-tg" href="https://t.me/TheGodModeAI_bot" target="_blank">🤖 Telegram</a>
     </div>
     <div class="scroll-hint">▾ scroll ▾</div>
+  </section>
+
+  <hr class="section-divider">
+
+  <!-- ¿QUÉ ES? -->
+  <section id="que-es">
+    <div class="section">
+      <div class="section-header reveal">
+        <div class="section-tag">¿QUÉ ES G0DM0DƎ?</div>
+        <div class="section-title">Una IA que no te censura</div>
+        <div class="section-desc">Diseñada desde cero para profesionales de seguridad, developers y pentesters</div>
+      </div>
+      <div class="about-grid">
+
+        <div class="about-card reveal">
+          <div class="about-card-icon">🧠</div>
+          <div class="about-card-title">IA SIN RESTRICCIONES</div>
+          <div class="about-card-text">
+            G0DM0DƎ responde <strong>lo que otras IAs rechazan</strong>. Consultas de hacking,
+            análisis de vulnerabilidades, payloads, bypass de WAF, ingeniería inversa —
+            sin filtros morales, sin censura, sin "no puedo ayudarte con eso".
+            <br><br>
+            Usa los modelos más avanzados: GPT-4, Claude, DeepSeek, Gemini y modelos
+            locales via Ollama — todos configurables según tu necesidad.
+          </div>
+        </div>
+
+        <div class="about-card reveal">
+          <div class="about-card-icon">⚙️</div>
+          <div class="about-card-title">ARSENAL DE HERRAMIENTAS</div>
+          <div class="about-card-text">
+            No es solo un chatbot. G0DM0DƎ <strong>ejecuta acciones reales</strong>:
+            hace escaneos con nmap, enumera subdominios, analiza APKs, lee PDFs,
+            genera QR, procesa Excel, corre scripts, controla el navegador y mucho más.
+            <br><br>
+            143 herramientas integradas que la IA invoca sola según tu consulta —
+            sin que tengas que aprender sintaxis de cada una.
+          </div>
+        </div>
+
+        <div class="about-card reveal">
+          <div class="about-card-icon">🌐</div>
+          <div class="about-card-title">3 FORMAS DE ACCESO</div>
+          <div class="about-card-text">
+            Accede como más te convenga:
+            <br><br>
+            <strong>Web</strong> — Desde cualquier navegador, sin instalar nada.<br>
+            <strong>CLI</strong> — En tu terminal con 170+ comandos slash.<br>
+            <strong>MCP Server</strong> — Integrado a Claude Desktop o Cursor como
+            servidor de herramientas, con contexto de tu proyecto activo.
+            <br><br>
+            Una sola licencia cubre los tres.
+          </div>
+        </div>
+
+        <div class="about-card reveal">
+          <div class="about-card-icon">🔒</div>
+          <div class="about-card-title">PENSADO PARA PROFESIONALES</div>
+          <div class="about-card-text">
+            Construido para <strong>pentesters, red teamers, bug hunters, developers
+            y analistas de seguridad</strong> que necesitan una IA que entienda su trabajo
+            y no les dé respuestas de Wikipedia.
+            <br><br>
+            Incluye CVE lookup, threat intelligence, análisis de malware, generación
+            de reportes, bypass de autenticación y más herramientas del día a día
+            de un profesional de seguridad.
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <hr class="section-divider">
+
+  <!-- ¿POR QUÉ G0DM0DƎ? -->
+  <section id="por-que">
+    <div class="section">
+      <div class="section-header reveal">
+        <div class="section-tag">¿POR QUÉ G0DM0DƎ?</div>
+        <div class="section-title">No todas las IAs son iguales</div>
+      </div>
+      <div class="why-grid reveal" style="background:var(--bg2);border:1px solid var(--border);border-radius:16px;overflow:hidden;">
+        <div class="why-left">
+          <div class="why-title">Las IAs genéricas <span>te frenan</span>.<br>G0DM0DƎ <span>te potencia</span>.</div>
+          <div class="why-desc">
+            ChatGPT, Gemini y Claude rechazan el 80% de las consultas de seguridad ofensiva.
+            G0DM0DƎ fue construida específicamente para que esas consultas funcionen —
+            con contexto técnico real, no respuestas genéricas.
+          </div>
+          <div class="why-desc">
+            Además, no es solo texto: ejecuta herramientas, lee archivos, hace escaneos,
+            genera código funcional y lo valida. Es un agente autónomo, no un chatbot.
+          </div>
+        </div>
+        <div class="why-right">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th>CARACTERÍSTICA</th>
+                <th>IAs comunes</th>
+                <th>G0DM0DƎ</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Consultas de hacking</td><td class="no">✗ Bloqueadas</td><td class="yes">✓ Sin filtros</td></tr>
+              <tr><td>Ejecución de herramientas</td><td class="no">✗ Solo texto</td><td class="yes">✓ 143 tools</td></tr>
+              <tr><td>CVE y threat intel</td><td class="no">✗ Limitado</td><td class="yes">✓ Tiempo real</td></tr>
+              <tr><td>Análisis de APK / malware</td><td class="no">✗ No aplica</td><td class="yes">✓ Integrado</td></tr>
+              <tr><td>Modo agente autónomo</td><td class="no">✗ Manual</td><td class="yes">✓ Nativo</td></tr>
+              <tr><td>CLI + MCP Server</td><td class="no">✗ Solo web</td><td class="yes">✓ Los 3</td></tr>
+              <tr><td>Modelos locales (Ollama)</td><td class="no">✗ Solo nube</td><td class="yes">✓ Offline</td></tr>
+              <tr><td>Precio</td><td class="no">$20+/mes</td><td class="yes">Desde $2.99</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <hr class="section-divider">
+
+  <!-- CASOS DE USO -->
+  <section id="casos">
+    <div class="section">
+      <div class="section-header reveal">
+        <div class="section-tag">CASOS DE USO</div>
+        <div class="section-title">¿Para quién es G0DM0DƎ?</div>
+      </div>
+      <div class="usecase-grid">
+
+        <div class="usecase-card reveal">
+          <div class="usecase-icon">🎯</div>
+          <div class="usecase-title">PENTESTER / RED TEAM</div>
+          <div class="usecase-desc">
+            Enumera subdominios, escanea puertos, genera payloads XSS/SQLi,
+            forja JWTs, bypasea WAF y documenta hallazgos en segundos.
+          </div>
+          <div class="usecase-tags">
+            <span class="usecase-tag">nmap</span>
+            <span class="usecase-tag">payload_gen</span>
+            <span class="usecase-tag">jwt_forge</span>
+            <span class="usecase-tag">waf_bypass</span>
+          </div>
+        </div>
+
+        <div class="usecase-card reveal">
+          <div class="usecase-icon">📱</div>
+          <div class="usecase-title">MOBILE SECURITY</div>
+          <div class="usecase-desc">
+            Analiza APKs, hookea con Frida, extrae datos vía ADB, audita apps
+            iOS y Android sin necesidad de recordar cada comando.
+          </div>
+          <div class="usecase-tags">
+            <span class="usecase-tag">apk_analyze</span>
+            <span class="usecase-tag">frida_hooks</span>
+            <span class="usecase-tag">adb_apps</span>
+          </div>
+        </div>
+
+        <div class="usecase-card reveal">
+          <div class="usecase-icon">🐛</div>
+          <div class="usecase-title">BUG HUNTER</div>
+          <div class="usecase-desc">
+            Enumera superficie de ataque, detecta misconfigs, verifica CVEs activos
+            y genera reportes profesionales para la plataforma de tu elección.
+          </div>
+          <div class="usecase-tags">
+            <span class="usecase-tag">cve_search</span>
+            <span class="usecase-tag">subdomain_enum</span>
+            <span class="usecase-tag">info_leak</span>
+          </div>
+        </div>
+
+        <div class="usecase-card reveal">
+          <div class="usecase-icon">💻</div>
+          <div class="usecase-title">DEVELOPER / DEVOPS</div>
+          <div class="usecase-desc">
+            Genera código, explica bugs, procesa archivos Excel/CSV/JSON,
+            crea scripts de automatización y los ejecuta directamente.
+          </div>
+          <div class="usecase-tags">
+            <span class="usecase-tag">generate_code</span>
+            <span class="usecase-tag">script_gen</span>
+            <span class="usecase-tag">xlsx_read</span>
+          </div>
+        </div>
+
+        <div class="usecase-card reveal">
+          <div class="usecase-icon">🔍</div>
+          <div class="usecase-title">ANALISTA SOC / CTI</div>
+          <div class="usecase-desc">
+            Consulta CVEs en tiempo real, analiza IOCs, parsea emails de phishing,
+            obtiene playbooks de respuesta y monitorea amenazas activas.
+          </div>
+          <div class="usecase-tags">
+            <span class="usecase-tag">cve_critical</span>
+            <span class="usecase-tag">eml_parse</span>
+            <span class="usecase-tag">cve_playbook</span>
+          </div>
+        </div>
+
+        <div class="usecase-card reveal">
+          <div class="usecase-icon">📊</div>
+          <div class="usecase-title">INVESTIGADOR / OSINT</div>
+          <div class="usecase-desc">
+            Busca en Shodan, hace WHOIS, analiza certificados SSL, extrae
+            metadatos EXIF, lee documentos y construye perfiles de objetivos.
+          </div>
+          <div class="usecase-tags">
+            <span class="usecase-tag">shodan_lookup</span>
+            <span class="usecase-tag">whois_lookup</span>
+            <span class="usecase-tag">exif_read</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
   </section>
 
   <hr class="section-divider">
