@@ -679,12 +679,76 @@ ${C.bold}Pentest / OSINT / Hacking:${C.reset}
   ${C.cyan}/wifi-crack <cap> [wordlist]${C.reset}         Crackea handshake con diccionario
   ${C.cyan}/wifi-wps <bssid> <iface>${C.reset}            Ataca WPS con Reaver
 
-  ${C.bold}── Android / ADB ────────────────────────────────────────────────────────${C.reset}
+  ${C.bold}── Android / ADB (arsenal completo) ─────────────────────────────────────${C.reset}
   ${C.cyan}/adb-devices${C.reset}                         Lista dispositivos conectados
-  ${C.cyan}/adb-info [serial]${C.reset}                   Info del dispositivo (modelo, root)
+  ${C.cyan}/adb-info [serial]${C.reset}                   Info del dispositivo (modelo, root, IMEI)
   ${C.cyan}/adb-apps [serial] [filter]${C.reset}          Lista apps (third/system/all)
+  ${C.cyan}/adb-shell <cmd> [serial]${C.reset}            Ejecuta comando shell en el dispositivo
   ${C.cyan}/adb-pull <device_path> [dest]${C.reset}       Extrae archivos del dispositivo
+  ${C.cyan}/adb-push <local> <device> [serial]${C.reset}  Envía archivo al dispositivo
+  ${C.cyan}/adb-install <apk> [serial]${C.reset}          Instala APK en el dispositivo
+  ${C.cyan}/adb-uninstall <pkg> [serial]${C.reset}        Desinstala app del dispositivo
+  ${C.cyan}/adb-logcat [filter] [lines]${C.reset}         Captura logs (logcat) con filtro
+  ${C.cyan}/adb-screenshot [out] [serial]${C.reset}       Toma screenshot del dispositivo
+  ${C.cyan}/adb-screenrecord [out] [secs]${C.reset}       Graba la pantalla del dispositivo
+  ${C.cyan}/adb-input <type> [x] [y] [text]${C.reset}     Envía input: tap/swipe/text/keyevent
+  ${C.cyan}/adb-forward <local> <device>${C.reset}        Port forward device->host
+  ${C.cyan}/adb-reverse <device> <local>${C.reset}        Reverse port forward host->device
+  ${C.cyan}/adb-connect-wifi <ip> [port]${C.reset}        Conecta ADB via WiFi TCP/IP
+  ${C.cyan}/adb-reboot [mode]${C.reset}                   Reinicia (normal/recovery/bootloader)
+  ${C.cyan}/adb-prop [get|set|list] [key] [val]${C.reset} Lee/escribe propiedades del sistema
+  ${C.cyan}/adb-am <action> <pkg> [activity]${C.reset}    Activity Manager: start/stop/broadcast
+  ${C.cyan}/adb-pm <action> <pkg> [perm]${C.reset}        Package Manager: grant/revoke/clear
+  ${C.cyan}/adb-dumpsys <service> [pkg]${C.reset}         Dump de servicios del sistema
+  ${C.cyan}/adb-monkey <pkg> [events]${C.reset}           Stress test UI con Monkey
+  ${C.cyan}/adb-bugreport [outdir]${C.reset}              Genera bug report completo
   ${C.cyan}/adb-wifi-keys [serial]${C.reset}              Extrae SSIDs+passwords WiFi (root)
+  ${C.cyan}/mobile-proxy [host] [port] [set|clear]${C.reset} Configura proxy HTTP en dispositivo
+  ${C.cyan}/cert-install-android <cert> [serial]${C.reset} Instala cert CA en Android
+  ${C.cyan}/android-debug-info [serial]${C.reset}         Info debug: opciones dev, apps debuggables
+
+  ${C.bold}── Emuladores Android (AVD) ──────────────────────────────────────────────${C.reset}
+  ${C.cyan}/avd-list${C.reset}                            Lista AVDs disponibles
+  ${C.cyan}/avd-start <name> [--no-window]${C.reset}      Inicia un emulador Android
+  ${C.cyan}/avd-create <name> <package>${C.reset}         Crea nuevo AVD con sdkmanager
+
+  ${C.bold}── Android Build / Dev ────────────────────────────────────────────────${C.reset}
+  ${C.cyan}/android-build <path> [debug|release]${C.reset} Compila proyecto Android con Gradle
+  ${C.cyan}/android-run <path> [serial]${C.reset}         Compila e instala en dispositivo
+  ${C.cyan}/android-test <path> [unit|instr]${C.reset}    Ejecuta tests Android
+  ${C.cyan}/android-sign <apk> <ks> <alias>${C.reset}     Firma APK con keystore
+  ${C.cyan}/android-manifest <apk>${C.reset}              Extrae AndroidManifest.xml
+  ${C.cyan}/android-keystore <out> <alias> <pass>${C.reset} Crea keystore de firma
+
+  ${C.bold}── React Native ──────────────────────────────────────────────────────${C.reset}
+  ${C.cyan}/rn-start <path> [--reset-cache]${C.reset}     Inicia Metro bundler
+  ${C.cyan}/rn-android <path> [serial]${C.reset}          Lanza app en Android
+  ${C.cyan}/rn-build-android <path> [apk|aab]${C.reset}  Build release APK o AAB
+  ${C.cyan}/rn-ios-cmd <path> [scheme]${C.reset}          Genera comandos Xcode para Mac
+  ${C.cyan}/rn-clean <path>${C.reset}                     Limpia caches Metro/Gradle
+  ${C.cyan}/rn-doctor <path>${C.reset}                    Verifica entorno RN
+
+  ${C.bold}── Flutter ───────────────────────────────────────────────────────────${C.reset}
+  ${C.cyan}/flutter-devices${C.reset}                     Lista dispositivos Flutter
+  ${C.cyan}/flutter-run <path> [device]${C.reset}         Ejecuta app Flutter
+  ${C.cyan}/flutter-build <path> [apk|aab|ipa|web]${C.reset} Compila Flutter
+  ${C.cyan}/flutter-test <path> [testfile]${C.reset}      Ejecuta tests Flutter
+  ${C.cyan}/flutter-clean <path>${C.reset}                Limpia build artifacts
+  ${C.cyan}/flutter-pub <path> <action> [pkg]${C.reset}   Gestiona dependencias
+
+  ${C.bold}── iOS (Windows + prep Mac) ──────────────────────────────────────────${C.reset}
+  ${C.cyan}/ios-devices${C.reset}                         Lista dispositivos iOS conectados
+  ${C.cyan}/ios-info [udid]${C.reset}                     Info del dispositivo iOS
+  ${C.cyan}/ios-apps [udid]${C.reset}                     Lista apps instaladas en iOS
+  ${C.cyan}/ios-syslog [udid] [lines] [filter]${C.reset}  Captura syslog del dispositivo iOS
+  ${C.cyan}/ios-screenshot [out] [udid]${C.reset}         Screenshot del dispositivo iOS
+  ${C.cyan}/ios-install <ipa> [udid]${C.reset}            Instala IPA en dispositivo iOS
+  ${C.cyan}/ios-simctl <action> [udid] [app]${C.reset}    Controla simuladores iOS
+  ${C.cyan}/ios-xcode-cmd <action> <proj> <scheme>${C.reset} Genera comandos xcodebuild (Mac)
+  ${C.cyan}/ios-plist <path>${C.reset}                    Lee archivo .plist
+  ${C.cyan}/ios-entitlements <ipa>${C.reset}              Extrae entitlements del IPA
+  ${C.cyan}/ios-provisioning <profile>${C.reset}          Analiza .mobileprovision
+  ${C.cyan}/ios-resign <ipa> <identity> <profile>${C.reset} Re-firma IPA (script para Mac)
 
   ${C.bold}── Bypass ───────────────────────────────────────────────────────────────${C.reset}
   ${C.cyan}/jwt-forge <token> <campo=valor...>${C.reset}   Forja JWT con alg=none
@@ -3927,6 +3991,628 @@ async function handleCommand(rl, cmd) {
         } catch {}
       }
       if (!found) pl(`${C.red}Sin acceso. Necesitas root y ADB autorizado.${C.reset}`);
+      break;
+    }
+
+
+    // ── ADB Extended ──────────────────────────────────────────────────────
+    case '/adb-shell': {
+      if (!arg) { pl(`${C.red}Uso: /adb-shell <comando> [serial]${C.reset}`); break; }
+      const parts = arg.match(/^(.+?)(?:\s+(\S+))?$/);
+      const cmd = parts[1]; const serial = parts[2];
+      const s = serial ? `-s ${serial} ` : '';
+      pl(`${C.gray}Ejecutando: adb ${s}shell ${cmd}...${C.reset}`);
+      try {
+        const { stdout, stderr } = await execAsync(`adb ${s}shell ${cmd}`);
+        pl((stdout || stderr || '(sin salida)').trim());
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/adb-push': {
+      if (!arg) { pl(`${C.red}Uso: /adb-push <local_path> <device_path> [serial]${C.reset}`); break; }
+      const [local, device, serial] = arg.split(/s+/);
+      const s = serial ? `-s ${serial} ` : '';
+      pl(`${C.gray}Enviando ${local} -> dispositivo:${device}...${C.reset}`);
+      try { const { stdout } = await execAsync(`adb ${s}push "${local}" "${device}"`); pl(`${C.green}✅ ${stdout.trim()}${C.reset}`); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/adb-install': {
+      if (!arg) { pl(`${C.red}Uso: /adb-install <apk_path> [serial]${C.reset}`); break; }
+      const [apk, serial] = arg.split(/s+/);
+      const s = serial ? `-s ${serial} ` : '';
+      pl(`${C.gray}Instalando ${apk}...${C.reset}`);
+      try { const { stdout } = await execAsync(`adb ${s}install -r "${apk}"`); pl(`${C.green}${stdout.trim()}${C.reset}`); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/adb-uninstall': {
+      if (!arg) { pl(`${C.red}Uso: /adb-uninstall <package> [serial]${C.reset}`); break; }
+      const [pkg, serial] = arg.split(/s+/);
+      const s = serial ? `-s ${serial} ` : '';
+      pl(`${C.gray}Desinstalando ${pkg}...${C.reset}`);
+      try { const { stdout } = await execAsync(`adb ${s}uninstall ${pkg}`); pl(`${C.green}${stdout.trim()}${C.reset}`); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/adb-logcat': {
+      const parts = (arg||'').split(/s+/);
+      const filter = parts[0] || '';
+      const lines = parseInt(parts[1]) || 200;
+      pl(`${C.gray}Capturando logcat (últimas ${lines} líneas)...${C.reset}`);
+      try {
+        const { stdout } = await execAsync(`adb logcat -d -t ${lines} ${filter}`);
+        pl(stdout.slice(0, 8000));
+        messages.push({ role: 'user', content: `[Logcat Android]
+${stdout.slice(0,6000)}` });
+        messages.push({ role: 'assistant', content: 'Logcat cargado en contexto.' });
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/adb-screenshot': {
+      const [out, serial] = (arg||'').split(/s+/);
+      const s = serial ? `-s ${serial} ` : '';
+      const dest = out || `D:\\tmp\\screenshot_${Date.now()}.png`;
+      require('fs').mkdirSync('D:\\tmp', { recursive: true });
+      pl(`${C.gray}Capturando pantalla...${C.reset}`);
+      try {
+        await execAsync(`adb ${s}shell screencap -p /sdcard/g0d_sc.png`);
+        await execAsync(`adb ${s}pull /sdcard/g0d_sc.png "${dest}"`);
+        await execAsync(`adb ${s}shell rm /sdcard/g0d_sc.png`).catch(()=>{});
+        pl(`${C.green}✅ Screenshot: ${dest}${C.reset}`);
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/adb-screenrecord': {
+      const [out, secs, serial] = (arg||'').split(/s+/);
+      const s = serial ? `-s ${serial} ` : '';
+      const dest = out || `D:\\tmp\\record_${Date.now()}.mp4`;
+      const time = Math.min(parseInt(secs)||10, 180);
+      require('fs').mkdirSync('D:\\tmp', { recursive: true });
+      pl(`${C.gray}Grabando pantalla por ${time}s...${C.reset}`);
+      try {
+        await execAsync(`adb ${s}shell screenrecord --time-limit ${time} /sdcard/g0d_rec.mp4`, { timeout: (time+15)*1000 }).catch(()=>{});
+        await execAsync(`adb ${s}pull /sdcard/g0d_rec.mp4 "${dest}"`);
+        await execAsync(`adb ${s}shell rm /sdcard/g0d_rec.mp4`).catch(()=>{});
+        pl(`${C.green}✅ Video: ${dest}${C.reset}`);
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/adb-input': {
+      if (!arg) { pl(`${C.red}Uso: /adb-input tap X Y | swipe X Y X2 Y2 | text "texto" | keyevent KEYCODE${C.reset}`); break; }
+      const p = arg.split(/s+/);
+      const type = p[0];
+      let cmd;
+      switch(type) {
+        case 'tap':      cmd = `shell input tap ${p[1]} ${p[2]}`; break;
+        case 'swipe':    cmd = `shell input swipe ${p[1]} ${p[2]} ${p[3]} ${p[4]}`; break;
+        case 'text':     cmd = `shell input text "${p.slice(1).join(' ')}"`; break;
+        case 'keyevent': cmd = `shell input keyevent ${p[1]}`; break;
+        default: pl(`${C.red}Tipo inválido. Usa: tap|swipe|text|keyevent${C.reset}`); break;
+      }
+      if (cmd) {
+        try { await execAsync(`adb ${cmd}`); pl(`${C.green}✅ Input ${type} enviado${C.reset}`); }
+        catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      }
+      break;
+    }
+
+    case '/adb-forward': {
+      const [local, device] = (arg||'').split(/s+/);
+      if (!local || !device) { pl(`${C.red}Uso: /adb-forward <local_port> <device_port>${C.reset}`); break; }
+      try { await execAsync(`adb forward tcp:${local} tcp:${device}`); pl(`${C.green}✅ Port forward: localhost:${local} -> device:${device}${C.reset}`); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/adb-reverse': {
+      const [device, local] = (arg||'').split(/s+/);
+      if (!device || !local) { pl(`${C.red}Uso: /adb-reverse <device_port> <local_port>${C.reset}`); break; }
+      try { await execAsync(`adb reverse tcp:${device} tcp:${local}`); pl(`${C.green}✅ Reverse forward: device:${device} -> localhost:${local}${C.reset}`); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/adb-connect-wifi': {
+      if (!arg) { pl(`${C.red}Uso: /adb-connect-wifi <ip> [port]${C.reset}`); break; }
+      const [ip, port='5555'] = arg.split(/s+/);
+      pl(`${C.gray}Conectando a ${ip}:${port}...${C.reset}`);
+      try { const { stdout } = await execAsync(`adb connect ${ip}:${port}`); pl(`${C.green}${stdout.trim()}${C.reset}`); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/adb-reboot': {
+      const mode = arg || 'normal';
+      const modeFlag = mode === 'recovery' ? 'recovery' : mode === 'bootloader' ? 'bootloader' : '';
+      pl(`${C.gray}Reiniciando dispositivo${mode !== 'normal' ? ` [${mode}]` : ''}...${C.reset}`);
+      try { await execAsync(`adb reboot ${modeFlag}`); pl(`${C.green}✅ Reiniciando${C.reset}`); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/adb-prop': {
+      const [action='get', key, ...rest] = (arg||'').split(/s+/);
+      try {
+        if (action === 'list') { const { stdout } = await execAsync('adb shell getprop'); pl(stdout.slice(0,5000)); }
+        else if (action === 'set') { await execAsync(`adb shell setprop ${key} ${rest[0]}`); pl(`${C.green}✅ ${key} = ${rest[0]}${C.reset}`); }
+        else { const { stdout } = await execAsync(`adb shell getprop ${key||''}`); pl(stdout.trim()); }
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/adb-am': {
+      if (!arg) { pl(`${C.red}Uso: /adb-am <action> <package> [activity|intent]${C.reset}`); break; }
+      const [action, pkg, extra] = arg.split(/s+/);
+      let cmd;
+      switch(action) {
+        case 'start':      cmd = `shell am start -n ${pkg}/${extra||'.MainActivity'}`; break;
+        case 'force-stop': cmd = `shell am force-stop ${pkg}`; break;
+        case 'broadcast':  cmd = `shell am broadcast -a ${extra||pkg}`; break;
+        case 'clear':      cmd = `shell pm clear ${pkg}`; break;
+        default: pl(`${C.red}Acciones: start|force-stop|broadcast|clear${C.reset}`); break;
+      }
+      if (cmd) {
+        try { const { stdout } = await execAsync(`adb ${cmd}`); pl(`${C.green}${stdout.trim() || '✅ OK'}${C.reset}`); }
+        catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      }
+      break;
+    }
+
+    case '/adb-pm': {
+      if (!arg) { pl(`${C.red}Uso: /adb-pm <action> <package> [permission]${C.reset}`); break; }
+      const [action, pkg, perm] = arg.split(/s+/);
+      let cmd;
+      switch(action) {
+        case 'grant':   cmd = `shell pm grant ${pkg} ${perm}`; break;
+        case 'revoke':  cmd = `shell pm revoke ${pkg} ${perm}`; break;
+        case 'clear':   cmd = `shell pm clear ${pkg}`; break;
+        case 'path':    cmd = `shell pm path ${pkg}`; break;
+        case 'disable': cmd = `shell pm disable ${pkg}`; break;
+        case 'enable':  cmd = `shell pm enable ${pkg}`; break;
+        default: pl(`${C.red}Acciones: grant|revoke|clear|path|disable|enable${C.reset}`); break;
+      }
+      if (cmd) {
+        try { const { stdout } = await execAsync(`adb ${cmd}`); pl(`${C.green}${stdout.trim() || '✅ OK'}${C.reset}`); }
+        catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      }
+      break;
+    }
+
+    case '/adb-dumpsys': {
+      if (!arg) { pl(`${C.red}Uso: /adb-dumpsys <service> [package]${C.reset}`); break; }
+      const [svc, pkg] = arg.split(/s+/);
+      pl(`${C.gray}Dump de ${svc}...${C.reset}`);
+      try { const { stdout } = await execAsync(`adb shell dumpsys ${svc} ${pkg||''}`); pl(stdout.slice(0,8000)); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/adb-monkey': {
+      if (!arg) { pl(`${C.red}Uso: /adb-monkey <package> [events]${C.reset}`); break; }
+      const [pkg, events='500'] = arg.split(/s+/);
+      pl(`${C.gray}Iniciando Monkey en ${pkg} (${events} eventos)...${C.reset}`);
+      try { const { stdout } = await execAsync(`adb shell monkey -p ${pkg} --throttle 100 ${events}`, { timeout: 180000 }); pl(stdout.slice(0,3000)); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/adb-bugreport': {
+      const dest = arg || 'D:\\tmp\\bugreport';
+      require('fs').mkdirSync(dest, { recursive: true });
+      pl(`${C.gray}Generando bug report -> ${dest}...${C.reset}`);
+      try { const { stdout } = await execAsync(`adb bugreport "${dest}"`, { timeout: 300000 }); pl(`${C.green}${stdout.trim()}${C.reset}`); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/mobile-proxy': {
+      const [host='127.0.0.1', port='8080', action='set'] = (arg||'').split(/s+/);
+      pl(`${C.gray}${action === 'clear' ? 'Eliminando proxy...' : `Configurando proxy ${host}:${port}...`}${C.reset}`);
+      try {
+        if (action === 'clear') { await execAsync('adb shell settings put global http_proxy :0'); pl(`${C.green}✅ Proxy eliminado${C.reset}`); }
+        else { await execAsync(`adb shell settings put global http_proxy ${host}:${port}`); pl(`${C.green}✅ Proxy: ${host}:${port}${C.reset}`); }
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/cert-install-android': {
+      if (!arg) { pl(`${C.red}Uso: /cert-install-android <cert_path> [serial]${C.reset}`); break; }
+      const [cert, serial] = arg.split(/s+/);
+      const s = serial ? `-s ${serial} ` : '';
+      pl(`${C.gray}Enviando cert a dispositivo...${C.reset}`);
+      try {
+        await execAsync(`adb ${s}push "${cert}" /sdcard/cert_to_install.pem`);
+        await execAsync(`adb ${s}shell am start -n com.android.settings/.Settings\$SecuritySettingsActivity`).catch(()=>{});
+        pl(`${C.green}✅ Cert enviado. Navega en el dispositivo a Settings > Security > Install Certificate${C.reset}`);
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/android-debug-info': {
+      const serial = arg || null;
+      const s = serial ? `-s ${serial} ` : '';
+      pl(`${C.bold}Info de debug del dispositivo:${C.reset}`);
+      const checks = [
+        ['USB Debugging',    'settings get global adb_enabled'],
+        ['Dev Options',      'settings get global development_settings_enabled'],
+        ['Mock Location',    'settings get secure mock_location'],
+        ['Install Unknown',  'settings get secure install_non_market_apps'],
+      ];
+      for (const [label, cmd] of checks) {
+        try { const { stdout } = await execAsync(`adb ${s}shell ${cmd}`); pl(`  ${C.cyan}${label}:${C.reset} ${stdout.trim()}`); } catch {}
+      }
+      try {
+        const { stdout } = await execAsync(`adb ${s}shell pm list packages --debug`);
+        const apps = stdout.split('\n').filter(Boolean);
+        pl(`  ${C.cyan}Apps debuggables:${C.reset} ${apps.length}`);
+        apps.slice(0,10).forEach(a => pl(`    ${C.gray}${a.trim()}${C.reset}`));
+      } catch {}
+      break;
+    }
+
+    // ── Android Emulator ──────────────────────────────────────────────────
+    case '/avd-list': {
+      const sdkHome = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || `${process.env.LOCALAPPDATA}\\Android\\Sdk`;
+      pl(`${C.gray}Listando AVDs...${C.reset}`);
+      try { const { stdout } = await execAsync(`"${sdkHome}\\cmdline-tools\\latest\\bin\\avdmanager.bat" list avd`); pl(stdout || 'Sin AVDs'); }
+      catch(e) { pl(`${C.red}Error: ${e.message}\nVerifica ANDROID_HOME o Android Studio.${C.reset}`); }
+      break;
+    }
+
+    case '/avd-start': {
+      if (!arg) { pl(`${C.red}Uso: /avd-start <nombre> [--no-window]${C.reset}`); break; }
+      const [name, flag] = arg.split(/s+/);
+      const sdkHome = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || `${process.env.LOCALAPPDATA}\\Android\\Sdk`;
+      const extraArgs = flag === '--no-window' ? ['-no-window'] : [];
+      pl(`${C.gray}Iniciando emulador ${name}...${C.reset}`);
+      const child = require('child_process').spawn(`${sdkHome}\\emulator\\emulator.exe`, ['-avd', name, ...extraArgs], { detached: true, stdio: 'ignore' });
+      child.unref();
+      pl(`${C.green}✅ Emulador iniciando (PID: ${child.pid}). Usa /adb-devices para verificar.${C.reset}`);
+      break;
+    }
+
+    case '/avd-create': {
+      if (!arg) { pl(`${C.red}Uso: /avd-create <nombre> <package> [device]${C.reset}`); break; }
+      const [name, pkg, device='pixel_6'] = arg.split(/s+/);
+      const sdkHome = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || `${process.env.LOCALAPPDATA}\\Android\\Sdk`;
+      pl(`${C.gray}Creando AVD ${name}...${C.reset}`);
+      try {
+        await execAsync(`echo y | "${sdkHome}\\cmdline-tools\\latest\\bin\\sdkmanager.bat" "${pkg}"`, { timeout: 300000 });
+        const { stdout } = await execAsync(`echo no | "${sdkHome}\\cmdline-tools\\latest\\bin\\avdmanager.bat" create avd --name "${name}" --package "${pkg}" --device "${device}" --force`);
+        pl(`${C.green}✅ AVD creado:\n${stdout}${C.reset}`);
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── Android Build ─────────────────────────────────────────────────────
+    case '/android-build': {
+      if (!arg) { pl(`${C.red}Uso: /android-build <project_path> [debug|release] [task]${C.reset}`); break; }
+      const [path, variant='debug', task] = arg.split(/s+/);
+      const gradleTask = task || (variant === 'release' ? 'assembleRelease' : 'assembleDebug');
+      pl(`${C.gray}Compilando ${gradleTask} en ${path}...${C.reset}`);
+      try { const { stdout } = await execAsync(`cd "${path}" && gradlew.bat ${gradleTask}`, { timeout: 300000 }); pl((stdout||'').slice(-3000)); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/android-run': {
+      if (!arg) { pl(`${C.red}Uso: /android-run <project_path> [serial]${C.reset}`); break; }
+      const [path, serial] = arg.split(/s+/);
+      const deviceFlag = serial ? `--deviceId ${serial}` : '';
+      pl(`${C.gray}Building e instalando...${C.reset}`);
+      try { const { stdout } = await execAsync(`cd "${path}" && gradlew.bat installDebug ${deviceFlag}`, { timeout: 300000 }); pl((stdout||'').slice(-2000)); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/android-sign': {
+      if (!arg) { pl(`${C.red}Uso: /android-sign <apk> <keystore> <alias> [password]${C.reset}`); break; }
+      const [apk, ks, alias, pass='android'] = arg.split(/s+/);
+      const sdkHome = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || `${process.env.LOCALAPPDATA}\\Android\\Sdk`;
+      const btDir = `${sdkHome}\\build-tools`;
+      const bt = require('fs').readdirSync(btDir).sort().pop();
+      const dest = apk.replace('.apk', '-signed.apk');
+      pl(`${C.gray}Firmando ${apk}...${C.reset}`);
+      try {
+        const { stdout } = await execAsync(`"${btDir}\\${bt}\\apksigner.bat" sign --ks "${ks}" --ks-key-alias "${alias}" --ks-pass pass:${pass} --key-pass pass:${pass} --out "${dest}" "${apk}"`);
+        pl(`${C.green}✅ APK firmado: ${dest}${C.reset}`);
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/android-keystore': {
+      if (!arg) { pl(`${C.red}Uso: /android-keystore <output.jks> <alias> <password>${C.reset}`); break; }
+      const [out, alias, pass] = arg.split(/s+/);
+      pl(`${C.gray}Creando keystore ${out}...${C.reset}`);
+      try { const { stdout } = await execAsync(`keytool -genkeypair -v -keystore "${out}" -alias "${alias}" -keyalg RSA -keysize 2048 -validity 10000 -storepass "${pass}" -keypass "${pass}" -dname "CN=Dev,O=Dev,C=US" -noprompt`); pl(`${C.green}✅ Keystore creado: ${out}${C.reset}`); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── React Native ──────────────────────────────────────────────────────
+    case '/rn-start': {
+      if (!arg) { pl(`${C.red}Uso: /rn-start <project_path> [--reset-cache]${C.reset}`); break; }
+      const [path, flag] = arg.split(/s+/);
+      const extra = flag === '--reset-cache' ? ['--reset-cache'] : [];
+      const child = require('child_process').spawn('npx', ['react-native', 'start', ...extra], { cwd: path, detached: true, stdio: 'ignore', shell: true });
+      child.unref();
+      pl(`${C.green}✅ Metro bundler iniciado (PID: ${child.pid})\n   URL: http://localhost:8081${C.reset}`);
+      break;
+    }
+
+    case '/rn-android': {
+      if (!arg) { pl(`${C.red}Uso: /rn-android <project_path> [serial]${C.reset}`); break; }
+      const [path, serial] = arg.split(/s+/);
+      const deviceFlag = serial ? `--deviceId ${serial}` : '';
+      pl(`${C.gray}Lanzando RN en Android...${C.reset}`);
+      try { const { stdout } = await execAsync(`cd "${path}" && npx react-native run-android ${deviceFlag}`, { timeout: 300000 }); pl((stdout||'').slice(-3000)); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/rn-build-android': {
+      if (!arg) { pl(`${C.red}Uso: /rn-build-android <project_path> [apk|aab]${C.reset}`); break; }
+      const [path, type='apk'] = arg.split(/s+/);
+      const task = type === 'aab' ? 'bundleRelease' : 'assembleRelease';
+      pl(`${C.gray}Building RN release (${type})...${C.reset}`);
+      try { const { stdout } = await execAsync(`cd "${path}\\android" && gradlew.bat ${task}`, { timeout: 600000 }); pl((stdout||'').slice(-3000)); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/rn-ios-cmd': {
+      if (!arg) { pl(`${C.red}Uso: /rn-ios-cmd <project_path> [scheme] [device]${C.reset}`); break; }
+      const [path, scheme, device] = arg.split(/s+/);
+      const iosPath = `${path}/ios`;
+      pl(`${C.bold}Comandos para iOS (ejecutar en Mac):${C.reset}`);
+      pl(`${C.cyan}cd ${iosPath} && pod install${C.reset}`);
+      pl(`${C.cyan}cd ${path} && npx react-native run-ios ${scheme ? `--scheme ${scheme}` : ''} ${device ? `--simulator "${device}"` : ''}${C.reset}`);
+      pl(`${C.cyan}xcodebuild -workspace ${iosPath}/*.xcworkspace -scheme ${scheme||'<scheme>'} -destination 'generic/platform=iOS' -configuration Release archive -archivePath build/app.xcarchive${C.reset}`);
+      break;
+    }
+
+    case '/rn-clean': {
+      if (!arg) { pl(`${C.red}Uso: /rn-clean <project_path>${C.reset}`); break; }
+      pl(`${C.gray}Limpiando caches RN en ${arg}...${C.reset}`);
+      const cmds = [
+        `rd /s /q "${arg}\\node_modules\\.cache" 2>nul`,
+        `rd /s /q "${arg}\\android\\build" 2>nul`,
+        `rd /s /q "${arg}\\.expo" 2>nul`,
+      ];
+      for (const c of cmds) await execAsync(c).catch(()=>{});
+      pl(`${C.green}✅ Caches limpiados${C.reset}`);
+      break;
+    }
+
+    case '/rn-doctor': {
+      if (!arg) { pl(`${C.red}Uso: /rn-doctor <project_path>${C.reset}`); break; }
+      pl(`${C.gray}Verificando entorno RN...${C.reset}`);
+      try { const { stdout } = await execAsync(`cd "${arg}" && npx react-native doctor`, { timeout: 60000 }); pl(stdout); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── Flutter ───────────────────────────────────────────────────────────
+    case '/flutter-devices': {
+      pl(`${C.gray}Listando dispositivos Flutter...${C.reset}`);
+      try { const { stdout } = await execAsync('flutter devices'); pl(stdout || 'Sin dispositivos. Verifica flutter en PATH.'); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/flutter-run': {
+      if (!arg) { pl(`${C.red}Uso: /flutter-run <project_path> [device_id]${C.reset}`); break; }
+      const [path, device] = arg.split(/s+/);
+      const dFlag = device ? ['-d', device] : [];
+      const child = require('child_process').spawn('flutter', ['run', ...dFlag], { cwd: path, detached: true, stdio: 'ignore', shell: true });
+      child.unref();
+      pl(`${C.green}✅ Flutter app iniciada (PID: ${child.pid})${C.reset}`);
+      break;
+    }
+
+    case '/flutter-build': {
+      if (!arg) { pl(`${C.red}Uso: /flutter-build <project_path> [apk|appbundle|ipa|web]${C.reset}`); break; }
+      const [path, platform='apk'] = arg.split(/s+/);
+      pl(`${C.gray}Building Flutter ${platform}...${C.reset}`);
+      try { const { stdout, stderr } = await execAsync(`cd "${path}" && flutter build ${platform} --release`, { timeout: 600000 }); pl((stdout+stderr).slice(-5000)); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/flutter-test': {
+      if (!arg) { pl(`${C.red}Uso: /flutter-test <project_path> [test_file]${C.reset}`); break; }
+      const [path, testFile] = arg.split(/s+/);
+      pl(`${C.gray}Ejecutando tests Flutter...${C.reset}`);
+      try { const { stdout, stderr } = await execAsync(`cd "${path}" && flutter test ${testFile||''}`, { timeout: 300000 }); pl((stdout+stderr).slice(-5000)); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/flutter-clean': {
+      if (!arg) { pl(`${C.red}Uso: /flutter-clean <project_path>${C.reset}`); break; }
+      pl(`${C.gray}Limpiando Flutter en ${arg}...${C.reset}`);
+      try { const { stdout } = await execAsync(`cd "${arg}" && flutter clean`); pl(`${C.green}✅ ${stdout.trim()}${C.reset}`); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/flutter-pub': {
+      if (!arg) { pl(`${C.red}Uso: /flutter-pub <project_path> <action> [package]${C.reset}`); break; }
+      const [path, action, pkg] = arg.split(/s+/);
+      pl(`${C.gray}flutter pub ${action} ${pkg||''}...${C.reset}`);
+      try { const { stdout, stderr } = await execAsync(`cd "${path}" && flutter pub ${action} ${pkg||''}`, { timeout: 120000 }); pl((stdout+stderr) || '✅ Done'); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── iOS ───────────────────────────────────────────────────────────────
+    case '/ios-devices': {
+      pl(`${C.gray}Listando dispositivos iOS...${C.reset}`);
+      try { const { stdout } = await execAsync('idevice_id -l'); pl(stdout.trim() || 'Sin dispositivos iOS. Instala libimobiledevice o iTunes.'); }
+      catch(e) { pl(`${C.red}idevice_id no encontrado. Instala libimobiledevice: https://libimobiledevice.org${C.reset}`); }
+      break;
+    }
+
+    case '/ios-info': {
+      const udid = arg || null;
+      const flag = udid ? `-u ${udid}` : '';
+      pl(`${C.gray}Obteniendo info del dispositivo iOS...${C.reset}`);
+      try { const { stdout } = await execAsync(`ideviceinfo ${flag}`); pl(stdout.slice(0,3000)); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/ios-apps': {
+      const udid = arg || null;
+      const flag = udid ? `-u ${udid}` : '';
+      pl(`${C.gray}Listando apps iOS...${C.reset}`);
+      try { const { stdout } = await execAsync(`ideviceinstaller ${flag} -l`); pl(stdout.slice(0,5000)); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/ios-syslog': {
+      const [udid, lines='100', filter] = (arg||'').split(/s+/);
+      const flag = udid ? ['-u', udid] : [];
+      pl(`${C.gray}Capturando syslog iOS (${lines} líneas)...${C.reset}`);
+      try {
+        const result = require('child_process').spawnSync('idevicesyslog', flag, { timeout: 5000, encoding: 'utf8' });
+        let out = result.stdout || result.stderr || 'Sin salida';
+        if (filter) out = out.split('\n').filter(l => l.includes(filter)).join('\n');
+        pl(out.split('\n').slice(-parseInt(lines)).join('\n'));
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/ios-screenshot': {
+      const [out, udid] = (arg||'').split(/s+/);
+      const dest = out || `D:\\tmp\\ios_screen_${Date.now()}.png`;
+      const flag = udid ? `-u ${udid}` : '';
+      require('fs').mkdirSync('D:\\tmp', { recursive: true });
+      pl(`${C.gray}Capturando pantalla iOS...${C.reset}`);
+      try { await execAsync(`idevicescreenshot ${flag} "${dest}"`); pl(`${C.green}✅ Screenshot: ${dest}${C.reset}`); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/ios-install': {
+      if (!arg) { pl(`${C.red}Uso: /ios-install <ipa_path> [udid]${C.reset}`); break; }
+      const [ipa, udid] = arg.split(/s+/);
+      const flag = udid ? `-u ${udid}` : '';
+      pl(`${C.gray}Instalando IPA...${C.reset}`);
+      try { const { stdout } = await execAsync(`ideviceinstaller ${flag} -i "${ipa}"`, { timeout: 120000 }); pl(`${C.green}${stdout.trim()}${C.reset}`); }
+      catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/ios-simctl': {
+      if (!arg) { pl(`${C.red}Uso: /ios-simctl <action> [udid] [app_bundle]${C.reset}`); break; }
+      const [action, udid, app] = arg.split(/s+/);
+      const u = udid || 'booted';
+      let cmd;
+      switch(action) {
+        case 'list':     cmd = 'xcrun simctl list'; break;
+        case 'boot':     cmd = `xcrun simctl boot ${u}`; break;
+        case 'shutdown': cmd = `xcrun simctl shutdown ${u}`; break;
+        case 'install':  cmd = `xcrun simctl install ${u} "${app}"`; break;
+        case 'launch':   cmd = `xcrun simctl launch ${u} ${app}`; break;
+        case 'erase':    cmd = `xcrun simctl erase ${u}`; break;
+        default: pl(`${C.red}Acciones: list|boot|shutdown|install|launch|erase${C.reset}`); break;
+      }
+      if (cmd) {
+        try { const { stdout } = await execAsync(cmd, { timeout: 60000 }); pl(stdout.slice(0,5000)); }
+        catch(e) { pl(`${C.red}Error: ${e.message}\n(xcrun simctl requiere Mac con Xcode)${C.reset}`); }
+      }
+      break;
+    }
+
+    case '/ios-xcode-cmd': {
+      if (!arg) { pl(`${C.red}Uso: /ios-xcode-cmd <action> <project_path> <scheme> [config]${C.reset}`); break; }
+      const [action, proj, scheme, config='Release'] = arg.split(/s+/);
+      const isWs = proj.endsWith('.xcworkspace');
+      const pf = isWs ? `-workspace "${proj}"` : `-project "${proj}"`;
+      pl(`${C.bold}Comandos xcodebuild (ejecutar en Mac):${C.reset}`);
+      switch(action) {
+        case 'build':
+          pl(`${C.cyan}xcodebuild ${pf} -scheme "${scheme}" -configuration ${config} -destination 'generic/platform=iOS' build${C.reset}`); break;
+        case 'archive':
+          pl(`${C.cyan}xcodebuild ${pf} -scheme "${scheme}" -configuration ${config} -destination 'generic/platform=iOS' archive -archivePath build/${scheme}.xcarchive${C.reset}`); break;
+        case 'export':
+          pl(`${C.cyan}xcodebuild -exportArchive -archivePath build/${scheme}.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath build/ipa/${C.reset}`); break;
+        case 'test':
+          pl(`${C.cyan}xcodebuild ${pf} -scheme "${scheme}" -destination 'platform=iOS Simulator,name=iPhone 15 Pro' test${C.reset}`); break;
+      }
+      break;
+    }
+
+    case '/ios-plist': {
+      if (!arg) { pl(`${C.red}Uso: /ios-plist <path>${C.reset}`); break; }
+      try {
+        const raw = require('fs').readFileSync(arg, 'utf8');
+        pl(raw.slice(0,5000));
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/ios-entitlements': {
+      if (!arg) { pl(`${C.red}Uso: /ios-entitlements <ipa_path>${C.reset}`); break; }
+      const dest = `D:\\tmp\\ipa_${Date.now()}`;
+      require('fs').mkdirSync(dest, { recursive: true });
+      pl(`${C.gray}Descomprimiendo IPA...${C.reset}`);
+      try {
+        await execAsync(`powershell -Command "Expand-Archive -Path '${arg}' -DestinationPath '${dest}' -Force"`);
+        const apps = require('fs').readdirSync(`${dest}\\Payload`);
+        pl(`${C.green}✅ App bundle: ${apps[0]}\nRuta: ${dest}\\Payload\\${apps[0]}${C.reset}`);
+        pl(`${C.gray}(Extracción completa de entitlements requiere codesign en Mac)${C.reset}`);
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/ios-provisioning': {
+      if (!arg) { pl(`${C.red}Uso: /ios-provisioning <profile.mobileprovision>${C.reset}`); break; }
+      try {
+        const raw = require('fs').readFileSync(arg).toString('latin1');
+        const xmlStart = raw.indexOf('<?xml');
+        const xmlEnd = raw.lastIndexOf('</plist>') + 8;
+        if (xmlStart === -1) { pl(`${C.red}No se pudo parsear el perfil${C.reset}`); break; }
+        const xml = raw.slice(xmlStart, xmlEnd);
+        const name2  = xml.match(/<key>Name<\/key>\s*<string>([^<]+)/)?.[1] || 'N/A';
+        const team   = xml.match(/<key>TeamName<\/key>\s*<string>([^<]+)/)?.[1] || 'N/A';
+        const expiry = xml.match(/<key>ExpirationDate<\/key>\s*<date>([^<]+)/)?.[1] || 'N/A';
+        const appId  = xml.match(/<key>application-identifier<\/key>\s*<string>([^<]+)/)?.[1] || 'N/A';
+        const type   = xml.includes('ProvisionsAllDevices') ? 'Enterprise' : xml.includes('ProvisionedDevices') ? 'Dev/Ad-Hoc' : 'App Store';
+        pl(`${C.bold}Provisioning Profile:${C.reset}`);
+        pl(`  ${C.cyan}Nombre:${C.reset} ${name2}`);
+        pl(`  ${C.cyan}Tipo:${C.reset} ${type}`);
+        pl(`  ${C.cyan}Team:${C.reset} ${team}`);
+        pl(`  ${C.cyan}AppID:${C.reset} ${appId}`);
+        pl(`  ${C.cyan}Expira:${C.reset} ${expiry}`);
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/ios-resign': {
+      if (!arg) { pl(`${C.red}Uso: /ios-resign <ipa> <identity> <provisioning>${C.reset}`); break; }
+      const [ipa, identity, provisioning] = arg.split(/s+/);
+      const dest = ipa.replace('.ipa', '-resigned.ipa');
+      pl(`${C.bold}Script de re-firma (ejecutar en Mac):${C.reset}`);
+      pl(`mkdir -p resign_tmp/Payload`);
+      pl(`unzip -o "${ipa}" -d resign_tmp/`);
+      pl(`APP_PATH=$(ls resign_tmp/Payload/*.app)`);
+      if (provisioning) pl(`cp "${provisioning}" "$APP_PATH/embedded.mobileprovision"`);
+      pl(`codesign --remove-signature "$APP_PATH"`);
+      pl(`codesign --force --sign "${identity}" --entitlements entitlements.plist "$APP_PATH"`);
+      pl(`cd resign_tmp && zip -r "../${dest}" Payload/`);
+      pl(`rm -rf resign_tmp`);
+      pl(`${C.green}IPA de salida: ${dest}${C.reset}`);
       break;
     }
 
