@@ -6057,6 +6057,95 @@ Código completo listo para usar.`);
       process.exit(0);
       break;
 
+    // ── Web Troubleshooting ───────────────────────────────────────────────────────
+    case '/serve': {
+      if (!arg) { pl(`${C.red}Uso: /serve <archivo.html> [puerto]${C.reset}`); break; }
+      const [file, portStr = '9000'] = arg.split(/\s+/);
+      const port = parseInt(portStr);
+      if (!fs.existsSync(file)) { pl(`${C.red}❌ Archivo no encontrado: ${file}${C.reset}`); break; }
+
+      // Validar HTML
+      try {
+        const content = fs.readFileSync(file, 'utf8');
+        if (!content.toLowerCase().includes('</html>')) { pl(`${C.red}❌ HTML inválido: falta </html>${C.reset}`); break; }
+        if (content.includes('alert(')) { pl(`${C.yellow}⚠️  Advertencia: contiene alert() — mejor usar DOM${C.reset}`); }
+        pl(`${C.green}✅ Validación: HTML completo${C.reset}`);
+      } catch(e) { pl(`${C.red}Error leyendo archivo: ${e.message}${C.reset}`); break; }
+
+      // Verificar puerto
+      const net = require('net');
+      const tester = net.createConnection({ port, host: '127.0.0.1', timeout: 500 });
+      tester.on('connect', () => {
+        tester.destroy();
+        pl(`${C.yellow}⚠️  Puerto ${port} en uso. Intenta: /serve ${file} ${port+1}${C.reset}`);
+      });
+      tester.on('error', () => {
+        tester.destroy();
+        const dir = path.dirname(path.resolve(file));
+        pl(`${C.green}🚀 Sirviendo ${file} en http://localhost:${port}${C.reset}`);
+        pl(`${C.gray}Dir: ${dir}${C.reset}`);
+        pl(`${C.cyan}Comando: cd ${dir} && python -m http.server ${port} --bind 127.0.0.1${C.reset}`);
+        shellRun(`cd "${dir}" && python -m http.server ${port} --bind 127.0.0.1`);
+      });
+      break;
+    }
+
+    case '/diagnose-server': {
+      if (!arg) { pl(`${C.red}Uso: /diagnose-server <puerto>${C.reset}`); break; }
+      const port = arg.trim();
+      pl(`${C.gray}Diagnosticando puerto ${port}...${C.reset}`);
+      try {
+        const { stdout, stderr } = await execAsync(`netstat -ano | findstr :${port}`, { shell: 'cmd.exe' }).catch(e => ({ stdout: '', stderr: e.message }));
+        if (stdout) {
+          pl(`${C.red}⚠️  Puerto ${port} en uso:${C.reset}`);
+          pl(`${C.gray}${stdout.slice(0,500)}${C.reset}`);
+          const pids = stdout.match(/\s(\d+)\s*$/gm) || [];
+          if (pids.length) {
+            const pid = pids[0].trim();
+            pl(`\n${C.yellow}Proceso PID: ${pid}${C.reset}`);
+            pl(`${C.cyan}Para detener: taskkill /PID ${pid} /F${C.reset}`);
+            pl(`${C.cyan}O usa puerto diferente: /serve archivo.html ${parseInt(port)+1}${C.reset}`);
+          }
+        } else {
+          pl(`${C.green}✅ Puerto ${port} disponible${C.reset}`);
+        }
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    case '/test-server': {
+      if (!arg) { pl(`${C.red}Uso: /test-server <host:puerto> [ruta]${C.reset}`); break; }
+      const [hostPort, ruta = '/'] = arg.split(/\s+/);
+      const [host, portStr] = hostPort.split(':');
+      const port = parseInt(portStr) || 80;
+      pl(`${C.gray}Probando ${host}:${port}${ruta}...${C.reset}`);
+      try {
+        const http = require('http');
+        const url = `http://${host}:${port}${ruta}`;
+        http.get(url, { timeout: 3000 }, (res) => {
+          const status = res.statusCode;
+          const color = status >= 200 && status < 300 ? C.green : C.yellow;
+          pl(`${color}✅ HTTP ${status}${C.reset}`);
+          pl(`  Content-Type: ${res.headers['content-type'] || '(no header)'}`);
+          pl(`  Content-Length: ${res.headers['content-length'] || '(no header)'}`);
+
+          // Leer un poco de contenido
+          let chunk = '';
+          res.on('data', d => { chunk += d.toString(); });
+          res.on('end', () => {
+            if (chunk.includes('</html>')) pl(`  ${C.green}✅ HTML válido${C.reset}`);
+            if (chunk.includes('alert(')) pl(`  ${C.yellow}⚠️  Contiene alert()${C.reset}`);
+            if (chunk.toLowerCase().includes('error') || chunk.toLowerCase().includes('exception')) pl(`  ${C.yellow}⚠️  Posibles errores en contenido${C.reset}`);
+            pl(`\n${C.green}Servidor respondiendo correctamente${C.reset}`);
+          });
+        }).on('error', (e) => {
+          pl(`${C.red}❌ Error: ${e.message}${C.reset}`);
+          pl(`${C.yellow}Puerto ${port} no responde. ¿Servidor está corriendo? /serve archivo.html ${port}${C.reset}`);
+        });
+      } catch(e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
     default:
       pl(`${C.red}Comando desconocido: ${command}. Usa /help${C.reset}`);
   }
