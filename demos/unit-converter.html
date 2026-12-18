@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f0f1a">
+  <title>Conversor de Unidades</title>
+  <style>
+    :root {
+      --bg: #0f0f1a;
+      --surface: #1e1e2e;
+      --text: #f0f0f5;
+      --muted: #a4a4b8;
+      --accent: #9b8cff;
+      font-family: Inter, system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 32px 16px;
+      min-height: 100vh;
+      display: grid; place-items: center;
+      background: radial-gradient(ellipse at 50% 0%, rgb(115 95 220 / 14%), transparent 48%), var(--bg);
+      color: var(--text);
+    }
+    .app {
+      width: min(100%, 480px);
+      padding: 32px;
+      background: var(--surface);
+      border: 1px solid rgb(255 255 255 / 8%);
+      border-radius: 20px;
+      box-shadow: 0 24px 70px rgb(0 0 0 / 30%);
+    }
+    h1 { margin: 0 0 8px; font-size: 1.3rem; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-bottom: 24px; }
+    .category-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+    .tab {
+      padding: 10px;
+      background: #29293d;
+      border: none;
+      border-radius: 9px;
+      color: var(--muted);
+      cursor: pointer;
+      font-weight: 650;
+      font-size: 0.9rem;
+      transition: 0.15s;
+    }
+    .tab.active {
+      background: var(--accent);
+      color: #171326;
+    }
+    .tab:hover { background: #37374d; }
+    .converter {
+      display: grid;
+      gap: 16px;
+    }
+    .input-group {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: flex-end;
+    }
+    input {
+      padding: 12px;
+      background: #0f0f1a;
+      border: 1px solid rgb(255 255 255 / 8%);
+      border-radius: 11px;
+      color: var(--text);
+      font-size: 1rem;
+      outline: none;
+    }
+    input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgb(155 140 255 / 18%);
+    }
+    select {
+      padding: 12px;
+      background: #0f0f1a;
+      border: 1px solid rgb(255 255 255 / 8%);
+      border-radius: 11px;
+      color: var(--text);
+      cursor: pointer;
+      outline: none;
+      min-width: 120px;
+    }
+    select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgb(155 140 255 / 18%);
+    }
+    .swap-btn {
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      background: var(--accent);
+      color: #171326;
+      border: none;
+      border-radius: 9px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 1.2rem;
+      transition: 0.15s;
+    }
+    .swap-btn:hover { background: #b0a4ff; }
+    .output-group {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 12px;
+      background: #0f0f1a;
+      border: 1px solid rgb(255 255 255 / 8%);
+      border-radius: 11px;
+    }
+    .output-value {
+      font-size: 1.3rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .output-unit {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <h1>🔄 Conversor de Unidades</h1>
+    <p class="subtitle">Convierte entre diferentes medidas</p>
+
+    <div class="category-tabs">
+      <button class="tab active" data-category="length">Distancia</button>
+      <button class="tab" data-category="weight">Peso</button>
+      <button class="tab" data-category="temp">Temperatura</button>
+    </div>
+
+    <div class="converter">
+      <div class="input-group">
+        <input type="number" id="input" placeholder="Ingresa valor" value="1">
+        <select id="fromUnit">
+          <option value="m">Metro (m)</option>
+          <option value="km">Kilómetro (km)</option>
+          <option value="cm">Centímetro (cm)</option>
+          <option value="mi">Milla (mi)</option>
+          <option value="yd">Yarda (yd)</option>
+          <option value="ft">Pie (ft)</option>
+        </select>
+        <button class="swap-btn" id="swap">⇅</button>
+      </div>
+
+      <div class="output-group">
+        <div>
+          <div class="output-value" id="output">3.28</div>
+          <div class="output-unit" id="toUnitLabel">Pie (ft)</div>
+        </div>
+      </div>
+
+      <select id="toUnit">
+        <option value="m">Metro (m)</option>
+        <option value="km">Kilómetro (km)</option>
+        <option value="cm">Centímetro (cm)</option>
+        <option value="mi">Milla (mi)</option>
+        <option value="yd">Yarda (yd)</option>
+        <option value="ft" selected>Pie (ft)</option>
+      </select>
+    </div>
+  </main>
+
+  <script>
+    const categories = {
+      length: {
+        name: 'Distancia',
+        units: { m: 'Metro (m)', km: 'Kilómetro (km)', cm: 'Centímetro (cm)', mi: 'Milla (mi)', yd: 'Yarda (yd)', ft: 'Pie (ft)' },
+        conversions: { m: 1, km: 0.001, cm: 100, mi: 0.000621371, yd: 1.09361, ft: 3.28084 }
+      },
+      weight: {
+        name: 'Peso',
+        units: { kg: 'Kilogramo (kg)', g: 'Gramo (g)', mg: 'Miligramo (mg)', lb: 'Libra (lb)', oz: 'Onza (oz)' },
+        conversions: { kg: 1, g: 1000, mg: 1000000, lb: 2.20462, oz: 35.274 }
+      },
+      temp: {
+        name: 'Temperatura',
+        units: { c: 'Celsius (°C)', f: 'Fahrenheit (°F)', k: 'Kelvin (K)' },
+        conversions: null
+      }
+    };
+
+    const inputEl = document.getElementById('input');
+    const outputEl = document.getElementById('output');
+    const fromUnitEl = document.getElementById('fromUnit');
+    const toUnitEl = document.getElementById('toUnit');
+    const toUnitLabelEl = document.getElementById('toUnitLabel');
+    const swapBtn = document.getElementById('swap');
+
+    let currentCategory = 'length';
+
+    function updateUnits() {
+      const cat = categories[currentCategory];
+      fromUnitEl.innerHTML = '';
+      toUnitEl.innerHTML = '';
+      
+      Object.entries(cat.units).forEach(([code, label]) => {
+        const opt1 = document.createElement('option');
+        opt1.value = code;
+        opt1.textContent = label;
+        fromUnitEl.appendChild(opt1);
+        
+        const opt2 = document.createElement('option');
+        opt2.value = code;
+        opt2.textContent = label;
+        toUnitEl.appendChild(opt2);
+      });
+      
+      fromUnitEl.value = Object.keys(cat.units)[0];
+      toUnitEl.value = Object.keys(cat.units)[1];
+      convert();
+    }
+
+    function convert() {
+      const value = parseFloat(inputEl.value) || 0;
+      const from = fromUnitEl.value;
+      const to = toUnitEl.value;
+      const cat = categories[currentCategory];
+      
+      let result;
+      if (currentCategory === 'temp') {
+        result = convertTemperature(value, from, to);
+      } else {
+        const inBase = value / cat.conversions[from];
+        result = inBase * cat.conversions[to];
+      }
+
+      outputEl.textContent = result.toFixed(4);
+      toUnitLabelEl.textContent = cat.units[to];
+    }
+
+    function convertTemperature(value, from, to) {
+      let celsius;
+      if (from === 'c') celsius = value;
+      else if (from === 'f') celsius = (value - 32) * 5/9;
+      else celsius = value - 273.15;
+
+      if (to === 'c') return celsius;
+      else if (to === 'f') return celsius * 9/5 + 32;
+      else return celsius + 273.15;
+    }
+
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        currentCategory = tab.dataset.category;
+        updateUnits();
+      });
+    });
+
+    swapBtn.addEventListener('click', () => {
+      const temp = fromUnitEl.value;
+      fromUnitEl.value = toUnitEl.value;
+      toUnitEl.value = temp;
+      convert();
+    });
+
+    inputEl.addEventListener('input', convert);
+    fromUnitEl.addEventListener('change', convert);
+    toUnitEl.addEventListener('change', convert);
+
+    updateUnits();
+  </script>
+</body>
+</html>

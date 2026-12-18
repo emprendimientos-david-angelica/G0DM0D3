@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f0f1a">
+  <title>Pomodoro Timer</title>
+  <style>
+    :root {
+      --bg: #0f0f1a;
+      --surface: #1e1e2e;
+      --text: #f0f0f5;
+      --muted: #a4a4b8;
+      --accent: #9b8cff;
+      font-family: Inter, system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 32px 16px;
+      min-height: 100vh;
+      display: grid; place-items: center;
+      background: radial-gradient(ellipse at 50% 0%, rgb(115 95 220 / 14%), transparent 48%), var(--bg);
+      color: var(--text);
+    }
+    .app {
+      width: min(100%, 480px);
+      padding: 32px;
+      background: var(--surface);
+      border: 1px solid rgb(255 255 255 / 8%);
+      border-radius: 20px;
+      box-shadow: 0 24px 70px rgb(0 0 0 / 30%);
+      text-align: center;
+    }
+    h1 { margin: 0 0 8px; font-size: 1.3rem; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-bottom: 24px; }
+    .timer { font-size: 4.5rem; font-weight: 700; margin: 24px 0; font-variant-numeric: tabular-nums; }
+    .mode { color: var(--accent); font-size: 0.9rem; margin-bottom: 16px; }
+    .controls { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin: 24px 0; }
+    button {
+      padding: 12px 16px;
+      border: none; border-radius: 11px;
+      background: #29293d;
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 650;
+      transition: 0.15s;
+    }
+    button:hover { background: #37374d; }
+    button.primary { background: var(--accent); color: #171326; }
+    button.primary:hover { background: #b0a4ff; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 24px; padding-top: 20px; border-top: 1px solid rgb(255 255 255 / 8%); }
+    .stat { background: #0f0f1a; padding: 12px; border-radius: 12px; }
+    .stat-label { color: var(--muted); font-size: 0.8rem; }
+    .stat-value { font-size: 1.3rem; font-weight: 700; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <h1>🍅 Pomodoro</h1>
+    <p class="subtitle">Técnica Pomodoro — Gestiona tu tiempo</p>
+    <div class="mode" id="mode">Trabajo</div>
+    <div class="timer" id="timer">25:00</div>
+    <div class="controls">
+      <button id="play" class="primary">▶ Iniciar</button>
+      <button id="pause">⏸ Pausar</button>
+      <button id="reset">↻ Reset</button>
+    </div>
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-label">Sesiones Completadas</div>
+        <div class="stat-value" id="sessions">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Tiempo Total</div>
+        <div class="stat-value" id="total">0m</div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const timerEl = document.getElementById('timer');
+    const modeEl = document.getElementById('mode');
+    const playBtn = document.getElementById('play');
+    const pauseBtn = document.getElementById('pause');
+    const resetBtn = document.getElementById('reset');
+    const sessionsEl = document.getElementById('sessions');
+    const totalEl = document.getElementById('total');
+
+    let workTime = 25 * 60;
+    let breakTime = 5 * 60;
+    let timeLeft = workTime;
+    let isWorking = true;
+    let isRunning = false;
+    let sessions = 0;
+    let totalTime = 0;
+    let intervalId = null;
+
+    function updateDisplay() {
+      const mins = Math.floor(timeLeft / 60);
+      const secs = timeLeft % 60;
+      timerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      modeEl.textContent = isWorking ? 'Trabajo' : 'Descanso';
+      sessionsEl.textContent = sessions;
+      totalEl.textContent = `${Math.floor(totalTime / 60)}m`;
+    }
+
+    function tick() {
+      timeLeft--;
+      totalTime++;
+      if (timeLeft === 0) {
+        isWorking ? sessions++ : null;
+        isWorking = !isWorking;
+        timeLeft = isWorking ? workTime : breakTime;
+      }
+      updateDisplay();
+    }
+
+    playBtn.addEventListener('click', () => {
+      if (!isRunning) {
+        isRunning = true;
+        playBtn.disabled = true;
+        intervalId = setInterval(tick, 1000);
+      }
+    });
+
+    pauseBtn.addEventListener('click', () => {
+      isRunning = false;
+      playBtn.disabled = false;
+      clearInterval(intervalId);
+    });
+
+    resetBtn.addEventListener('click', () => {
+      isRunning = false;
+      playBtn.disabled = false;
+      clearInterval(intervalId);
+      isWorking = true;
+      timeLeft = workTime;
+      updateDisplay();
+    });
+
+    updateDisplay();
+  </script>
+</body>
+</html>
