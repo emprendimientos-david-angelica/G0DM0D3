@@ -1884,6 +1884,53 @@ Incluye: qué hace cada parte, comportamientos no obvios, posibles vulnerabilida
       return `Encuentra y corrige TODOS los bugs en este código${args.error ? `. Error reportado: "${args.error}"` : ''}. \
 Devuelve el código completo corregido con una explicación clara de qué estaba mal y por qué.\n\n\`\`\`\n${args.code}\n\`\`\``;
 
+    case 'generate_code_with_tests': {
+      const isWeb = /python|flask|html|javascript|js|web|interfaz|frontend|ui/i.test(
+        (args.language || '') + ' ' + (args.description || '')
+      );
+      const testingStandards = `\n\nGENERA TAMBIÉN TESTS AUTOMÁTICOS:
+
+UNIT TESTS (Jest):
+- Prueba cada función por separado
+- Coverage objetivo: >80%
+- Mocks para dependencias externas
+- Casos edge: null, undefined, strings vacíos
+
+E2E TESTS (Playwright si es web):
+- Simula usuario real
+- Prueba flujos completos
+- Interacciones DOM (click, input, scroll)
+- Validación visual si es UI
+
+ESTRUCTURA:
+  src/
+    ├── index.js (código principal)
+    └── __tests__/
+        ├── index.test.js (unit tests)
+        └── e2e.spec.js (e2e tests)
+
+TEST PATTERNS:
+- describe() para agrupar
+- it() para casos específicos
+- expect() para assertions
+- beforeEach() para setup
+- afterEach() para cleanup
+
+INCLUYE:
+- Happy path tests
+- Error case tests
+- Boundary condition tests
+- Performance assertions si aplica`;
+
+      return `${testingStandards}\n\nEscribe código ${args.language} completo con tests incluidos que haga lo siguiente: ${args.description}
+
+Devuelve:
+1. Código principal bien estructurado
+2. Unit tests (Jest) con >80% coverage
+3. E2E tests (Playwright) si es web
+4. Breve explicación de test strategy`;
+    }
+
     case 'generate_code': {
       const isWeb = /python|flask|html|javascript|js|web|interfaz|frontend|ui/i.test(
         (args.language || '') + ' ' + (args.description || '')
