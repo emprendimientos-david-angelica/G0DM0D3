@@ -425,9 +425,14 @@ ${C.bold}Configuración:${C.reset}
 
 ${C.bold}Prefijos rápidos:${C.reset}
   ${C.yellow}fix: <código>${C.reset}         Corrige el código
-  ${C.yellow}gen: <descripción>${C.reset}    Genera código
+  ${C.yellow}gen: <descripción>${C.reset}    Genera código  ${C.gray}(guarda archivos automáticamente)${C.reset}
+  ${C.yellow}build: <descripción>${C.reset}  Construye código completo → guarda en workspace
   ${C.yellow}rev: <código>${C.reset}         Revisa el código
-  ${C.yellow}git: <tarea>${C.reset}          Ayuda con git`);
+  ${C.yellow}git: <tarea>${C.reset}          Ayuda con git
+
+${C.bold}Workspace:${C.reset}
+  ${C.cyan}/build <descripción>${C.reset}    Genera código y guarda archivos en ~/g0dm0d3-workspace/
+  ${C.cyan}/workspace${C.reset}              Ver archivos generados por la IA`);
 }
 
 // ── Backends de IA ────────────────────────────────────────────────────────────
@@ -504,10 +509,11 @@ async function callCloud(query) {
 
 async function askAI(userInput) {
   let prompt = userInput;
-  if      (userInput.startsWith('fix:')) prompt = `Corrige este código y explica qué estaba mal:\n${userInput.slice(4)}`;
-  else if (userInput.startsWith('gen:')) prompt = `Genera código para: ${userInput.slice(4)}`;
-  else if (userInput.startsWith('rev:')) prompt = `Revisa este código en detalle:\n${userInput.slice(4)}`;
-  else if (userInput.startsWith('git:')) prompt = `Ayúdame con git: ${userInput.slice(4)}`;
+  if      (userInput.startsWith('fix:'))   prompt = `Corrige este código y explica qué estaba mal:\n${userInput.slice(4)}`;
+  else if (userInput.startsWith('gen:'))   prompt = `Genera código completo y funcional para: ${userInput.slice(4)}. Incluye el código en bloques \`\`\`lenguaje ... \`\`\`.`;
+  else if (userInput.startsWith('build:')) prompt = `Construye y escribe el código completo en archivos para: ${userInput.slice(6)}. Separa cada archivo en su propio bloque \`\`\`lenguaje\n// filename: nombre.ext\n...\`\`\`. Sé completo y funcional.`;
+  else if (userInput.startsWith('rev:'))   prompt = `Revisa este código en detalle:\n${userInput.slice(4)}`;
+  else if (userInput.startsWith('git:'))   prompt = `Ayúdame con git: ${userInput.slice(4)}`;
 
   messages.push({ role: 'user', content: prompt });
 
@@ -555,6 +561,73 @@ async function askAI(userInput) {
   messages.push({ role: 'assistant', content: result.text });
   lastResponse = { text: result.text, model: result.model, query: userInput };
   logTraining(userInput, result.text, result.model);
+  autoSaveCode(result.text, userInput);
+}
+
+// ── Auto-save código generado ────────────────────────────────────────────────
+
+const WORKSPACE = path.join(os.homedir(), 'g0dm0d3-workspace');
+
+const EXT_MAP = {
+  javascript:'js', js:'js', typescript:'ts', ts:'ts', python:'py', py:'py',
+  bash:'sh', shell:'sh', sh:'sh', powershell:'ps1', ps1:'ps1',
+  html:'html', css:'css', sql:'sql', json:'json', yaml:'yaml', yml:'yml',
+  go:'go', rust:'rs', java:'java', cpp:'cpp', c:'c', php:'php', ruby:'rb',
+  kotlin:'kt', swift:'swift', dart:'dart', dockerfile:'Dockerfile', makefile:'Makefile',
+  markdown:'md', xml:'xml', toml:'toml',
+};
+
+function slugify(text) {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
+}
+
+function inferFilename(lang, codeBlock, userInput) {
+  const ext = EXT_MAP[lang.toLowerCase()] || lang.toLowerCase() || 'txt';
+  // Intentar extraer nombre de función/clase del código
+  const fnMatch = codeBlock.match(/(?:function|def|class|const|let|var|async function)\s+([A-Za-z_]\w*)/);
+  const shebang = codeBlock.match(/^#!.*\/(bash|python|node|sh)/);
+  if (fnMatch) return `${slugify(fnMatch[1])}.${ext}`;
+  if (shebang) return `script.${ext}`;
+  // Usar palabras clave del input del usuario
+  const words = userInput.replace(/[^a-z0-9 ]/gi,' ').split(/\s+/).filter(w=>w.length>3).slice(0,3);
+  return words.length ? `${slugify(words.join('-'))}.${ext}` : `g0d-output.${ext}`;
+}
+
+function autoSaveCode(responseText, userInput) {
+  // Solo guarda si el input empieza con gen:, build:, /build o contiene "crea"/"genera"/"escribe"
+  const shouldSave = /^(gen:|build:|\/build\b)/i.test(userInput.trim()) ||
+    /\b(crea|genera|escribe|construye|build|create|generate|write)\b.*\b(script|función|clase|archivo|código|app|api|tool|exploit|payload)\b/i.test(userInput);
+  if (!shouldSave) return;
+
+  // Extraer todos los bloques de código ```lang\n...\n```
+  const blocks = [...responseText.matchAll(/```(\w*)\n([\s\S]*?)```/g)];
+  if (!blocks.length) return;
+
+  if (!fs.existsSync(WORKSPACE)) fs.mkdirSync(WORKSPACE, { recursive: true });
+
+  const saved = [];
+  blocks.forEach((m, i) => {
+    const lang = m[1] || 'txt';
+    const code = m[2].trimEnd();
+    if (code.length < 20) return; // ignorar snippets triviales
+
+    let filename = inferFilename(lang, code, userInput);
+    // Si hay múltiples bloques del mismo tipo, numerar
+    if (i > 0) {
+      const base = filename.replace(/(\.\w+)$/, '');
+      const ext  = filename.match(/(\.\w+)$/)?.[1] || '';
+      filename = `${base}-${i+1}${ext}`;
+    }
+    const dest = path.join(WORKSPACE, filename);
+    fs.writeFileSync(dest, code, 'utf8');
+    saved.push({ filename, dest, lang, lines: code.split('\n').length });
+  });
+
+  if (saved.length) {
+    pl(`\n${C.bold}${C.magenta}📁 Archivos guardados en workspace:${C.reset}`);
+    saved.forEach(s => pl(`  ${C.green}✔${C.reset} ${C.cyan}${s.filename}${C.reset} ${C.gray}(${s.lines} líneas · ${s.lang})${C.reset}`));
+    pl(`  ${C.gray}📂 ${WORKSPACE}${C.reset}`);
+  }
 }
 
 // ── Training logger ───────────────────────────────────────────────────────────
@@ -639,6 +712,28 @@ async function handleCommand(rl, cmd) {
 
   switch (command) {
     case '/help':   showHelp(); break;
+
+    case '/build': {
+      if (!arg) { pl(`${C.red}Uso: /build <descripción>${C.reset}\nEjemplo: /build script python para escanear puertos\n${C.gray}Genera código completo y lo guarda en ~/g0dm0d3-workspace/${C.reset}`); break; }
+      await askAI(`build: ${arg}`);
+      break;
+    }
+
+    case '/workspace': {
+      if (!fs.existsSync(WORKSPACE)) { pl(`${C.gray}Workspace vacío: ${WORKSPACE}${C.reset}`); break; }
+      const files = fs.readdirSync(WORKSPACE).map(f => {
+        const stat = fs.statSync(path.join(WORKSPACE, f));
+        return { name: f, size: stat.size, mtime: stat.mtime };
+      }).sort((a,b) => b.mtime - a.mtime);
+      pl(`\n${C.bold}📂 Workspace: ${WORKSPACE}${C.reset}`);
+      files.forEach(f => {
+        const ago = Math.round((Date.now() - f.mtime) / 60000);
+        const time = ago < 60 ? `${ago}m` : `${Math.round(ago/60)}h`;
+        pl(`  ${C.cyan}${f.name.padEnd(35)}${C.reset} ${C.gray}${(f.size/1024).toFixed(1)}KB  ${time} atrás${C.reset}`);
+      });
+      pl(`\n  ${C.gray}Abrir: code ${WORKSPACE}  o  explorer ${WORKSPACE}${C.reset}`);
+      break;
+    }
 
     case '/clear':
       messages = [{ role: 'system', content: SYSTEM_PROMPT }];
