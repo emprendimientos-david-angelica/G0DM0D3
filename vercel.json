@@ -1,5 +1,4 @@
 {
-  "name": "g0dm0d3-demos",
   "version": 2,
   "public": true,
   "rewrites": [
@@ -22,17 +21,6 @@
     {
       "source": "/converter",
       "destination": "/demos/unit-converter.html"
-    },
-    {
-      "source": "/",
-      "destination": "/index.html"
-    },
-    {
-      "source": "/(.*)",
-      "destination": {
-        "type": "service",
-        "service": "web"
-      }
     }
   ],
   "headers": [
