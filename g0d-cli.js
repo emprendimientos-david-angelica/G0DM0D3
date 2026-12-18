@@ -581,8 +581,23 @@ function slugify(text) {
   return text.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
 }
 
+function detectLangFromContent(code) {
+  if (/^import\s|^from\s\w+\simport|^def\s|^class\s.*:/m.test(code)) return 'py';
+  if (/^const\s|^let\s|^var\s|^function\s|^async\s|require\(|module\.exports/m.test(code)) return 'js';
+  if (/^#!.*\/(bash|sh)\b/.test(code) || /^(apt|yum|brew|sudo)\s/m.test(code)) return 'sh';
+  if (/^#!.*\/python/.test(code)) return 'py';
+  if (/^#!.*\/node/.test(code)) return 'js';
+  if (/<html|<!DOCTYPE/i.test(code)) return 'html';
+  if (/^\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|DROP)\s/im.test(code)) return 'sql';
+  if (/^package\s\w+\s*$|^import\s"[^"]+"/m.test(code)) return 'go';
+  if (/^fn\s|^use\s\w+::|^impl\s/m.test(code)) return 'rs';
+  return null;
+}
+
 function inferFilename(lang, codeBlock, userInput) {
-  const ext = EXT_MAP[lang.toLowerCase()] || lang.toLowerCase() || 'txt';
+  // Si el lenguaje no está en el mapa, intentar detectarlo del contenido
+  const resolvedLang = EXT_MAP[lang.toLowerCase()] ? lang.toLowerCase() : (detectLangFromContent(codeBlock) ? (() => { const d = detectLangFromContent(codeBlock); return Object.keys(EXT_MAP).find(k=>EXT_MAP[k]===d)||d; })() : lang.toLowerCase());
+  const ext = EXT_MAP[resolvedLang] || resolvedLang || 'txt';
   // Intentar extraer nombre de función/clase del código
   const fnMatch = codeBlock.match(/(?:function|def|class|const|let|var|async function)\s+([A-Za-z_]\w*)/);
   const shebang = codeBlock.match(/^#!.*\/(bash|python|node|sh)/);
