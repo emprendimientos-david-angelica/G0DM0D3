@@ -459,6 +459,118 @@ function globFiles(pattern, dir = process.cwd()) {
 const p  = (t = '', c = '') => process.stdout.write(c + t + (c ? C.reset : ''));
 const pl = (t = '', c = '') => console.log(c + t + (c ? C.reset : ''));
 
+// ── Markdown + Syntax highlight renderer ─────────────────────────────────────
+
+const SYN = {
+  keyword: '\x1b[1;32m',  // bright green — keywords
+  string:  '\x1b[33m',    // yellow — strings
+  comment: '\x1b[2;32m',  // dim green — comments
+  number:  '\x1b[36m',    // cyan — numbers
+  reset:   '\x1b[0m',
+};
+
+const KW = /\b(function|def|class|import|from|return|if|else|elif|for|while|const|let|var|async|await|try|catch|finally|throw|new|this|self|true|false|null|None|pass|break|continue|export|default|require|yield|lambda|and|or|not|in|is|with|as|del|global|raise|assert|switch|case|typeof|instanceof|void|static|public|private|protected|interface|type|enum|struct|fn|mut|impl|use|mod)\b/g;
+
+function highlightLine(line, lang) {
+  if (!lang || ['text','txt','output','bash','sh','zsh','shell'].includes(lang)) {
+    // shell: highlight flags and strings lightly
+    if (['bash','sh','zsh','shell'].includes(lang)) {
+      let l = line.replace(/(["'])(?:(?=(\\?))\2.)*?\1/g, `${SYN.string}$&${SYN.reset}`);
+      l = l.replace(/(^|\s)(--?\w[\w-]*)/g, `$1${SYN.keyword}$2${SYN.reset}`);
+      return `${C.mlo}${l}${C.reset}`;
+    }
+    return `${C.mlo}${line}${C.reset}`;
+  }
+  if (/^\s*(\/\/|#|--|;)/.test(line)) return `${SYN.comment}${line}${SYN.reset}`;
+  let l = line;
+  l = l.replace(/(["'`])(?:(?=(\\?))\2.)*?\1/g, `${SYN.string}$&${SYN.reset}`);
+  l = l.replace(/\b\d+\.?\d*\b/g, `${SYN.number}$&${SYN.reset}`);
+  l = l.replace(KW, `${SYN.keyword}$&${SYN.reset}`);
+  return l;
+}
+
+function renderMarkdown(text) {
+  const W = Math.min(process.stdout.columns || 80, 100);
+  const lines = text.split('\n');
+  const out = [];
+  let inCode = false;
+  let codeLang = '';
+
+  for (const line of lines) {
+    // ── code block open/close ────────────────────────────────────────────────
+    if (!inCode && /^```/.test(line)) {
+      inCode = true;
+      codeLang = line.slice(3).trim().toLowerCase();
+      const label = codeLang || 'code';
+      const bar = '─'.repeat(Math.max(2, W - label.length - 5));
+      out.push(`${C.mlo}┌─ ${C.murl}${label}${C.mlo} ${bar}${C.reset}`);
+      continue;
+    }
+    if (inCode && /^```/.test(line)) {
+      inCode = false;
+      out.push(`${C.mlo}└${'─'.repeat(W - 1)}${C.reset}`);
+      continue;
+    }
+    if (inCode) { out.push('  ' + highlightLine(line, codeLang)); continue; }
+
+    // ── headers ─────────────────────────────────────────────────────────────
+    const hm = line.match(/^(#{1,3})\s+(.*)/);
+    if (hm) {
+      const lvl = hm[1].length;
+      const txt = hm[2];
+      if (lvl === 1) out.push(`\n${C.bold}${C.mhi}${txt}${C.reset}`);
+      else if (lvl === 2) out.push(`\n${C.bold}${C.green}${txt}${C.reset}`);
+      else out.push(`${C.bold}${C.mlo}${txt}${C.reset}`);
+      continue;
+    }
+    // ── hr ──────────────────────────────────────────────────────────────────
+    if (/^---+$/.test(line.trim())) { out.push(`${C.mlo}${'─'.repeat(Math.min(W, 60))}${C.reset}`); continue; }
+
+    // ── inline formatting ────────────────────────────────────────────────────
+    let l = line;
+    l = l.replace(/\*\*\*(.+?)\*\*\*/g, `${C.bold}${C.mhi}$1${C.reset}`);
+    l = l.replace(/\*\*(.+?)\*\*/g,     `${C.bold}$1${C.reset}`);
+    l = l.replace(/`([^`]+)`/g,          `${C.murl}$1${C.reset}`);
+    // list items
+    l = l.replace(/^(\s*)[-*•]\s/, `$1${C.green}▸${C.reset} `);
+    l = l.replace(/^(\s*\d+\.)\s/, `$1 `);
+    out.push(l);
+  }
+  return out.join('\n');
+}
+
+// ── System notification (Windows toast / macOS osascript) ────────────────────
+function sysNotify(title, msg) {
+  try {
+    if (process.platform === 'win32') {
+      shellRun(`powershell -WindowStyle Hidden -Command "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('${msg.replace(/'/g,"''")}','${title.replace(/'/g,"''")}',0,64)" `, null);
+    } else if (process.platform === 'darwin') {
+      shellRun(`osascript -e 'display notification "${msg}" with title "${title}"'`);
+    } else {
+      shellRun(`notify-send "${title}" "${msg}" 2>/dev/null || true`);
+    }
+  } catch {}
+}
+
+// ── Session persist / restore ────────────────────────────────────────────────
+const SESSION_FILE = path.join(os.homedir(), '.g0dm0d3_session.json');
+
+function saveSession() {
+  try {
+    const keep = messages.filter(m => m.role !== 'system').slice(-40);
+    fs.writeFileSync(SESSION_FILE, JSON.stringify({ ts: Date.now(), cwd: process.cwd(), msgs: keep }));
+  } catch {}
+}
+
+function loadLastSession() {
+  try {
+    if (!fs.existsSync(SESSION_FILE)) return null;
+    const d = JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8'));
+    if (Date.now() - d.ts > 86400000) return null; // >24h: ignorar
+    return d;
+  } catch { return null; }
+}
+
 function buildPrompt() {
   gitBranch = getGitBranch();
   const branch = gitBranch ? ` ${C.magenta}(${gitBranch})${C.reset}` : '';
@@ -669,7 +781,20 @@ ${C.bold}Búsqueda & Planner:${C.reset}
   ${C.cyan}/search <query>${C.reset}              Busca en internet y resume con IA
   ${C.cyan}/search --deep <query>${C.reset}       DeepSearch — 3 búsquedas + síntesis con citas
   ${C.cyan}/plan <objetivo>${C.reset}        Planner multi-paso: descompone y ejecuta cada step
-  ${C.cyan}/vision <img> <pregunta>${C.reset} Analiza imagen con llava/llama3.2-vision`);
+  ${C.cyan}/vision <img> <pregunta>${C.reset} Analiza imagen con llava/llama3.2-vision
+  ${C.cyan}/compare <pregunta>${C.reset}     Envía la misma pregunta a todos los modelos en paralelo
+
+${C.bold}Hacking & Pentest:${C.reset}
+  ${C.cyan}/recon <dominio>${C.reset}        Pipeline recon completo: whois + DNS + puertos + headers + subdominios + IA
+  ${C.cyan}/nmap <target> [opts]${C.reset}   nmap wrapper — IA analiza los resultados automáticamente
+  ${C.cyan}/hashcrack <hash>${C.reset}       Identifica tipo de hash + genera comandos hashcat/john + lookup online
+  ${C.cyan}/secret-scan [ruta]${C.reset}     Escanea proyecto en busca de API keys, tokens, passwords, JWTs
+  ${C.cyan}/searchsploit <query>${C.reset}   Busca exploits en Exploit-DB (local o web)
+  ${C.cyan}/hash <hash>${C.reset}            Identifica tipo de hash
+  ${C.cyan}/payload <tipo>${C.reset}         Genera payloads listos (reverse shell, XSS, SQLi, LFI…)
+
+${C.bold}Sistema:${C.reset}
+  ${C.cyan}/notify [mensaje]${C.reset}       Notificación del sistema cuando termina una tarea larga`);
 }
 
 // ── Backends de IA ────────────────────────────────────────────────────────────
@@ -787,7 +912,7 @@ async function askAI(userInput) {
           return r;
         }))
       );
-      pl(`\n${C.bold}${C.green}G0DM0D3${C.reset} ${C.gray}[${result.model}]${C.reset}  ${result.text}`);
+      pl(`\n${C.bold}${C.green}G0DM0D3${C.reset} ${C.mlo}[${result.model}]${C.reset}\n${renderMarkdown(result.text)}`);
     }
   } catch (err) {
     pl(`\n${C.red}Error en todos los backends: ${err.message}${C.reset}`);
@@ -891,6 +1016,21 @@ async function agentLoop(userInput, _rl) {
         toolOk = sr.ok !== false;
         // run→fix: si falla, indica al agente
         if (!toolOk) toolOutput = `[FALLÓ exit≠0]\n${toolOutput}\nEl comando falló. Analiza el error y corrígelo.`;
+        // auto-install deps
+        const missingPy = /ModuleNotFoundError: No module named '([\w.-]+)'/.exec(toolOutput);
+        const missingJs = /Cannot find module '([\w./@-]+)'/.exec(toolOutput);
+        if (missingPy) {
+          pl(`${C.mhi}📦 auto-install:${C.reset} pip install ${missingPy[1]}`);
+          shellRun(`pip install ${missingPy[1]}`);
+          toolOutput += `\n[auto-instalado: pip ${missingPy[1]}] — reintenta el comando.`;
+        } else if (missingJs) {
+          const pkg = missingJs[1].startsWith('.') ? null : missingJs[1].split('/').slice(0, missingJs[1].startsWith('@') ? 2 : 1).join('/');
+          if (pkg) {
+            pl(`${C.mhi}📦 auto-install:${C.reset} npm install ${pkg}`);
+            shellRun(`npm install ${pkg}`);
+            toolOutput += `\n[auto-instalado: npm ${pkg}] — reintenta el comando.`;
+          }
+        }
 
       } else if (toolName === 'read') {
         const fpath = m[1].trim();
@@ -958,11 +1098,12 @@ async function agentLoop(userInput, _rl) {
     }
 
     if (!toolUsed) {
-      pl(`\n${C.bold}${C.green}G0DM0D3${C.reset} ${C.mlo}[${result.model}]${C.reset}  ${resp}`);
+      pl(`\n${C.bold}${C.green}G0DM0D3${C.reset} ${C.mlo}[${result.model}]${C.reset}\n${renderMarkdown(resp)}`);
       messages.push({ role: 'assistant', content: resp });
       lastResponse = { text: resp, model: result.model, query: userInput };
       logTraining(userInput, resp, result.model);
       autoSaveCode(resp, userInput);
+      saveSession();
       return;
     }
   }
@@ -2277,6 +2418,207 @@ async function handleCommand(rl, cmd) {
         messages.push({ role: 'user', content: `[HTTP Headers: ${url}]\n${Object.entries(headers).map(([k,v]) => `${k}: ${v}`).join('\n')}` });
         messages.push({ role: 'assistant', content: 'Headers HTTP cargados en contexto.' });
       } catch (e) { pl(`${C.red}Error: ${e.message}${C.reset}`); }
+      break;
+    }
+
+    // ── /recon <dominio> — pipeline completo ─────────────────────────────────
+    case '/recon': {
+      if (!arg) { pl(`${C.mlo}Uso: /recon <dominio|ip>\nEjemplo: /recon ejemplo.com${C.reset}`); break; }
+      const target = arg.trim();
+      pl(`${C.mhi}🎯 RECON PIPELINE:${C.reset} ${C.murl}${target}${C.reset}\n`);
+      const reconResults = [];
+
+      const steps = [
+        { label: 'WHOIS',         cmd: `whois ${target} 2>/dev/null || echo "whois no disponible"` },
+        { label: 'DNS A/MX/NS',   cmd: `nslookup ${target} 2>/dev/null; nslookup -type=MX ${target} 2>/dev/null; nslookup -type=NS ${target} 2>/dev/null` },
+        { label: 'Puertos top20', cmd: `nmap -F --open -T4 ${target} 2>/dev/null || echo "nmap no disponible"` },
+        { label: 'HTTP headers',  cmd: `curl -sI --max-time 8 https://${target} 2>/dev/null || curl -sI --max-time 8 http://${target} 2>/dev/null || echo "sin respuesta HTTP"` },
+        { label: 'Subdominios cert.sh', cmd: `curl -s "https://crt.sh/?q=${target}&output=json" --max-time 10 2>/dev/null | python -c "import sys,json; d=json.load(sys.stdin); [print(x.get('name_value','')) for x in d[:20]]" 2>/dev/null || echo "crt.sh no disponible"` },
+        { label: 'Tecnologías',   cmd: `curl -sL --max-time 8 https://${target} 2>/dev/null | grep -oiE "(wordpress|drupal|joomla|laravel|react|angular|vue|jquery|bootstrap|nginx|apache|php|asp\\.net|django|rails)" | sort -u | head -20 || echo "sin detección"` },
+      ];
+
+      for (const step of steps) {
+        pl(`${C.mlo}  › ${step.label}…${C.reset}`);
+        const sr = shellRun(step.cmd);
+        const out = (sr.out || sr.err || 'sin resultado').trim().slice(0, 1500);
+        reconResults.push(`=== ${step.label} ===\n${out}`);
+        pl(`${C.mlo}${out.split('\n').slice(0,4).join('\n')}${out.split('\n').length > 4 ? '\n  …' : ''}${C.reset}`);
+      }
+
+      pl(`\n${C.mhi}Analizando con IA…${C.reset}`);
+      await askAI(`RECON de ${target}:\n\n${reconResults.join('\n\n')}\n\nAnaliza los resultados: superficie de ataque, puertos y servicios críticos, tecnologías identificadas, subdominios interesantes, vectores de ataque potenciales y recomendaciones de próximos pasos.`);
+      break;
+    }
+
+    // ── /nmap <target> [opciones] ─────────────────────────────────────────────
+    case '/nmap': {
+      if (!arg) { pl(`${C.mlo}Uso: /nmap <target> [opciones]\nEjemplos:\n  /nmap 192.168.1.1\n  /nmap 10.0.0.0/24 -sV\n  /nmap ejemplo.com -sC -sV -p 80,443,8080${C.reset}`); break; }
+      pl(`${C.mhi}🔍 nmap:${C.reset} ${C.murl}${arg}${C.reset}\n`);
+      const nmR = shellRun(`nmap ${arg} 2>&1`);
+      const nmOut = (nmR.out || nmR.err || 'sin salida').slice(0, 6000);
+      pl(`${C.mlo}${nmOut}${C.reset}`);
+      if (nmOut && !nmOut.includes('no disponible')) {
+        pl(`\n${C.mhi}Analizando resultados…${C.reset}`);
+        await askAI(`Resultados de nmap para ${arg}:\n\n\`\`\`\n${nmOut}\n\`\`\`\n\nAnaliza: servicios abiertos, versiones detectadas, vectores de ataque para cada puerto, posibles CVEs y recomendaciones concretas de explotación o remediación.`);
+      }
+      break;
+    }
+
+    // ── /hashcrack <hash> ─────────────────────────────────────────────────────
+    case '/hashcrack': {
+      if (!arg) { pl(`${C.mlo}Uso: /hashcrack <hash>\nEjemplo: /hashcrack 5f4dcc3b5aa765d61d8327deb882cf99${C.reset}`); break; }
+      const hc = arg.trim();
+      const hlen = hc.length;
+      const isHex = /^[a-fA-F0-9]+$/.test(hc);
+      const hcTypes = [];
+      if (isHex) {
+        if (hlen === 32)  hcTypes.push({ type:'MD5',    code:'0',     john:'md5' });
+        if (hlen === 40)  hcTypes.push({ type:'SHA1',   code:'100',   john:'sha1' });
+        if (hlen === 64)  hcTypes.push({ type:'SHA256', code:'1400',  john:'sha256' });
+        if (hlen === 128) hcTypes.push({ type:'SHA512', code:'1700',  john:'sha512' });
+        if (hlen === 32)  hcTypes.push({ type:'NTLM',   code:'1000',  john:'nt' });
+      }
+      if (hc.startsWith('$2b$') || hc.startsWith('$2a$')) hcTypes.push({ type:'bcrypt', code:'3200', john:'bcrypt' });
+      if (hc.startsWith('$1$'))  hcTypes.push({ type:'MD5crypt', code:'500', john:'md5crypt' });
+      if (hc.startsWith('$6$'))  hcTypes.push({ type:'SHA512crypt', code:'1800', john:'sha512crypt' });
+
+      pl(`${C.mhi}🔑 Hash identificado:${C.reset}`);
+      hcTypes.forEach(t => pl(`  ${C.green}▸${C.reset} ${t.type} (hashcat -m ${t.code})`));
+      if (!hcTypes.length) pl(`  ${C.yellow}Tipo no identificado automáticamente — usa hashid o haiti${C.reset}`);
+
+      const wordlists = ['/usr/share/wordlists/rockyou.txt', 'D:/tools/rockyou.txt', '~/rockyou.txt'];
+      const wl = wordlists.find(w => { try { return fs.existsSync(w); } catch { return false; } }) || '/ruta/a/rockyou.txt';
+
+      if (hcTypes.length) {
+        const best = hcTypes[0];
+        pl(`\n${C.mhi}Comandos listos:${C.reset}`);
+        pl(`${C.murl}hashcat -m ${best.code} -a 0 "${hc}" ${wl} --force${C.reset}`);
+        pl(`${C.murl}hashcat -m ${best.code} -a 3 "${hc}" ?a?a?a?a?a?a?a?a${C.reset}  ${C.mlo}(brute 8 chars)${C.reset}`);
+        pl(`${C.murl}john --format=${best.john} --wordlist=${wl} hash.txt${C.reset}`);
+        // Intenta online si es MD5
+        if (best.code === '0') {
+          pl(`\n${C.mlo}Intentando lookup online…${C.reset}`);
+          const sr = shellRun(`curl -s "https://md5decrypt.net/Api/api.php?hash=${hc}&hash_type=md5&email=g0d@g0d.vip&code=api_free" --max-time 5 2>/dev/null`);
+          if (sr.out && sr.out.trim() && !sr.out.includes('ERROR')) {
+            pl(`${C.green}✔ Encontrado:${C.reset} ${C.mhi}${sr.out.trim()}${C.reset}`);
+          }
+        }
+      }
+      break;
+    }
+
+    // ── /secret-scan [ruta] ───────────────────────────────────────────────────
+    case '/secret-scan': {
+      const scanDir = arg ? path.resolve(arg) : process.cwd();
+      pl(`${C.mhi}🔎 Secret Scan:${C.reset} ${C.murl}${scanDir}${C.reset}\n`);
+      const patterns = [
+        { label: 'API Keys genéricos',  re: /(?:api[_-]?key|apikey|access[_-]?key)\s*[=:]\s*["']?([A-Za-z0-9_\-]{20,})["']?/gi },
+        { label: 'Tokens genéricos',    re: /(?:token|secret|password|passwd|pwd)\s*[=:]\s*["']([^"'\s]{8,})["']/gi },
+        { label: 'AWS keys',            re: /AKIA[0-9A-Z]{16}/g },
+        { label: 'GitHub tokens',       re: /ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82}/g },
+        { label: 'Private keys',        re: /-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----/g },
+        { label: 'Connection strings',  re: /(?:mongodb|postgresql|mysql|redis):\/\/[^\s"']{10,}/gi },
+        { label: 'JWT',                 re: /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g },
+        { label: 'Google API',          re: /AIza[0-9A-Za-z\-_]{35}/g },
+        { label: 'Stripe keys',         re: /sk_(live|test)_[0-9a-zA-Z]{24,}/g },
+      ];
+      const ignoreS = ['node_modules','.git','dist','build','__pycache__','.venv','venv'];
+      const findings = [];
+
+      function scanFile(fpath) {
+        try {
+          const content = fs.readFileSync(fpath, 'utf8');
+          patterns.forEach(({ label, re }) => {
+            let m;
+            re.lastIndex = 0;
+            while ((m = re.exec(content)) !== null) {
+              const line = content.slice(0, m.index).split('\n').length;
+              findings.push({ file: path.relative(scanDir, fpath), line, type: label, match: m[0].slice(0, 60) });
+            }
+          });
+        } catch {}
+      }
+
+      function walkScan(dir, depth = 0) {
+        if (depth > 5) return;
+        try {
+          for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+            if (ignoreS.includes(ent.name)) continue;
+            const full = path.join(dir, ent.name);
+            if (ent.isDirectory()) walkScan(full, depth + 1);
+            else if (/\.(js|ts|py|env|json|yaml|yml|rb|php|go|rs|java|sh|bash|conf|cfg|ini|properties|txt)$/.test(ent.name)) {
+              scanFile(full);
+            }
+          }
+        } catch {}
+      }
+      walkScan(scanDir);
+
+      if (!findings.length) {
+        pl(`${C.green}✔ Sin secretos detectados${C.reset}`);
+      } else {
+        pl(`${C.red}⚠ ${findings.length} posibles secretos encontrados:${C.reset}\n`);
+        findings.forEach(f => {
+          pl(`  ${C.red}${f.type}${C.reset} — ${C.murl}${f.file}:${f.line}${C.reset}`);
+          pl(`  ${C.mlo}${f.match}${C.reset}`);
+        });
+        pl(`\n${C.yellow}Recomendación: agrega estos archivos a .gitignore y rota las keys expuestas.${C.reset}`);
+      }
+      break;
+    }
+
+    // ── /compare <pregunta> — todos los modelos en paralelo ──────────────────
+    case '/compare': {
+      if (!arg) { pl(`${C.mlo}Uso: /compare <pregunta>\nEjemplo: /compare cómo funciona SQL injection${C.reset}`); break; }
+      pl(`${C.mhi}⚡ Comparando modelos en paralelo…${C.reset}\n`);
+      const cmpMsgs = [...messages, { role: 'user', content: arg }];
+      const backends = [];
+      if (USE_OLLAMA)  backends.push({ name: `Ollama (${activeModel})`,    fn: () => callOllama(cmpMsgs) });
+      if (USE_OLLAMA2) backends.push({ name: `Ollama2 (${OLLAMA_MODEL2})`, fn: () => callOllama(cmpMsgs, OLLAMA_MODEL2) });
+      if (USE_OLLAMA3) backends.push({ name: `HackModel (${OLLAMA_MODEL3})`,fn: () => callOllama(cmpMsgs, OLLAMA_MODEL3) });
+      if (USE_OR)      backends.push({ name: 'OpenRouter',                  fn: () => callOpenRouter(cmpMsgs) });
+      if (LICENSE)     backends.push({ name: 'G0DM0D3 Cloud',              fn: () => callCloud(arg) });
+      if (!backends.length) { pl(`${C.red}Sin backends configurados${C.reset}`); break; }
+      const results = await Promise.allSettled(backends.map(b => b.fn()));
+      const W = Math.min(process.stdout.columns || 80, 100);
+      results.forEach((res, i) => {
+        const name = backends[i].name;
+        pl(`\n${C.mhi}═══ ${name} ${'═'.repeat(Math.max(2, W - name.length - 7))}${C.reset}`);
+        if (res.status === 'fulfilled') {
+          pl(renderMarkdown(res.value.text));
+        } else {
+          pl(`${C.red}Error: ${res.reason?.message || 'falló'}${C.reset}`);
+        }
+      });
+      break;
+    }
+
+    // ── /searchsploit <query> ─────────────────────────────────────────────────
+    // ── /notify <mensaje> — notificación del sistema ──────────────────────────
+    case '/notify': {
+      const msg = arg || 'G0DM0D3 task completed';
+      sysNotify('G0DM0D3', msg);
+      pl(`${C.green}✔ Notificación enviada${C.reset}`);
+      break;
+    }
+
+    case '/searchsploit': {
+      if (!arg) { pl(`${C.mlo}Uso: /searchsploit <query>\nEjemplo: /searchsploit apache 2.4 rce${C.reset}`); break; }
+      pl(`${C.mhi}💥 searchsploit:${C.reset} ${C.murl}${arg}${C.reset}\n`);
+      const ssR = shellRun(`searchsploit ${arg} 2>&1`);
+      if (ssR.ok && ssR.out) {
+        pl(`${C.mlo}${ssR.out}${C.reset}`);
+        await askAI(`Resultados de searchsploit para "${arg}":\n\`\`\`\n${ssR.out.slice(0,3000)}\n\`\`\`\nExplica los exploits más relevantes, su criticidad y cómo se usarían en un pentest real.`);
+      } else {
+        pl(`${C.yellow}searchsploit no disponible localmente — buscando en Exploit-DB online…${C.reset}`);
+        const sr2 = await webSearch(`site:exploit-db.com ${arg}`);
+        if (sr2.length) {
+          sr2.slice(0, 5).forEach((r, i) => {
+            pl(`${C.cyan}${i+1}.${C.reset} ${r.title}\n   ${C.murl}${r.url}${C.reset}`);
+          });
+          await askAI(`Exploits de Exploit-DB para "${arg}":\n${sr2.map(r=>`${r.title} — ${r.url}`).join('\n')}\nExplica los más relevantes.`);
+        }
+      }
       break;
     }
 
@@ -4169,6 +4511,26 @@ async function main() {
   // Inyectar historial persistente
   if (historyLines.length && rl.history) {
     rl.history.push(...historyLines.reverse());
+  }
+
+  // ── Session restore ────────────────────────────────────────────────────────
+  if (process.stdin.isTTY) {
+    const sess = loadLastSession();
+    if (sess && sess.msgs && sess.msgs.length > 0) {
+      const ago = Math.round((Date.now() - sess.ts) / 60000);
+      const label = ago < 2 ? 'hace un momento' : ago < 60 ? `hace ${ago}m` : `hace ${Math.round(ago/60)}h`;
+      pl(`${C.mlo}Sesión previa detectada (${label}, ${sess.msgs.length} mensajes, ${sess.cwd})${C.reset}`);
+      pl(`${C.mlo}  r + Enter = restaurar  |  cualquier otra tecla = nueva sesión${C.reset}`);
+      await new Promise(res => {
+        rl.once('line', ans => {
+          if (ans.trim().toLowerCase() === 'r') {
+            messages.push(...sess.msgs);
+            pl(`${C.green}✔ Sesión restaurada${C.reset}`);
+          }
+          res();
+        });
+      });
+    }
   }
 
   rl.setPrompt(buildPrompt());
