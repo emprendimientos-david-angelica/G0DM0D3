@@ -21,6 +21,7 @@ const os       = require('os');
 const { execSync, exec } = require('child_process');
 const { promisify } = require('util');
 const execAsync = promisify(exec);
+const { getAutocomplete, formatAutocomplete, showAllCommands } = require('./cli-autocomplete');
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
@@ -6355,6 +6356,17 @@ async function main() {
   }
 
   rl.on('line', line => {
+    // ── Autocomplete: show commands when typing "/" ─────────────────────────
+    if (line.startsWith('/') && !line.includes(' ') && line.length > 0) {
+      const suggestions = getAutocomplete(line);
+      if (suggestions.length > 0) {
+        pl(formatAutocomplete(suggestions));
+        rl.setPrompt(buildPrompt());
+        rl.prompt();
+        return;
+      }
+    }
+
     // ── Explicit multi-line mode: """ opens/closes ─────────────────────────
     if (line.trim() === '"""') {
       if (!_mlMode) {
