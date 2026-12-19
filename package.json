@@ -3,6 +3,10 @@
   "version": "1.0.0",
   "description": "G0DM0D3 - AI-Generated Code with Automated Testing",
   "main": "index.js",
+  "bin": {
+    "g0d": "./g0d-cli.js"
+  },
+  "preferGlobal": true,
   "scripts": {
     "test": "jest --coverage",
     "test:watch": "jest --watch",
