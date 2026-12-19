@@ -24,10 +24,16 @@ const execAsync = promisify(exec);
 const { COMMANDS, getAutocomplete, formatAutocomplete } = require('./cli-autocomplete');
 const { getFilteredCommands, renderMenu, displayMenu } = require('./cli-interactive-menu');
 
-// Disabled: We handle "/" commands with custom menu in rl.on('line')
-// This prevents readline from showing text autocomplete
+// Autocomplete for readline - TAB support
 function completer(line) {
-  return [[], line];
+  if (!line.startsWith('/')) {
+    return [[], line];
+  }
+
+  const suggestions = getAutocomplete(line);
+  const completions = suggestions.map(s => s.cmd);
+
+  return [completions, line];
 }
 
 // ── Config ────────────────────────────────────────────────────────────────────
@@ -6364,26 +6370,23 @@ async function main() {
   }
 
   rl.on('line', line => {
-    // ── MENU: Show matching "/" commands ───────────────────────────────────
+    // ── SIMPLE: "/" commands get a visual menu ────────────────────────────
     if (line.startsWith('/') && line.length > 1 && !line.includes(' ')) {
-      // Exact command match? Execute it
+      // Exact match? Execute
       if (COMMANDS.some(c => c.cmd === line)) {
         dispatchInput(line, rl);
         return;
       }
 
-      // Partial match? Show menu
-      const matches = COMMANDS.filter(c => c.cmd.startsWith(line));
-      if (matches.length > 0 && matches.length <= 10) {
-        process.stdout.write('\n\n');
-        process.stdout.write(`  ${C.cyan}${C.bold}🎯 COMANDOS${C.reset}\n`);
-        process.stdout.write(`  ${C.dim}${'─'.repeat(50)}${C.reset}\n`);
+      // Partial match? Show suggestions
+      const matches = COMMANDS.filter(c => c.cmd.startsWith(line)).slice(0, 10);
+      if (matches.length > 0) {
+        process.stdout.write('\n');
+        process.stdout.write(`  ${C.cyan}${C.bold}🎯 Opciones:${C.reset}\n`);
         matches.forEach((c, i) => {
-          const icon = i === 0 ? '► ' : '  ';
-          process.stdout.write(`  ${C.green}${icon}${c.cmd.padEnd(27)}${C.reset}  ${C.dim}${c.desc}${C.reset}\n`);
+          process.stdout.write(`  ${C.green}${c.cmd.padEnd(30)}${C.reset}  ${C.dim}${c.desc}${C.reset}\n`);
         });
-        process.stdout.write(`  ${C.dim}${'─'.repeat(50)}${C.reset}\n`);
-        process.stdout.write(`\n  ${C.yellow}Completa: ${C.green}${line}${C.reset}\n\n`);
+        process.stdout.write('\n');
         rl.prompt();
         return;
       }
