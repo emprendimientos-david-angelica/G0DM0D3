@@ -6374,7 +6374,16 @@ async function main() {
     if (line.startsWith('/') && !line.includes(' ') && line.length > 0) {
       const commands = getFilteredCommands(line);
       if (commands.length > 0) {
-        displayMenu(line);
+        // Show visual menu
+        pl('');
+        pl(`${C.cyan}${C.bold}╭─ 🎯 Comandos disponibles ─╮${C.reset}`);
+        commands.slice(0, 8).forEach((cmd, idx) => {
+          const prefix = idx === 0 ? `${C.green}❯${C.reset}` : ' ';
+          pl(`${prefix} ${C.mhi}${cmd.cmd.padEnd(25)}${C.reset}  ${C.dim}${cmd.desc}${C.reset}`);
+        });
+        pl(`${C.cyan}${C.bold}╰────────────────────────────────────────╯${C.reset}`);
+        pl(`${C.yellow}Escribe:${C.reset} ${C.green}${line}${C.reset}  ${C.dim}(completa y presiona Enter)${C.reset}`);
+        pl('');
         rl.setPrompt(buildPrompt());
         rl.prompt();
         return;
