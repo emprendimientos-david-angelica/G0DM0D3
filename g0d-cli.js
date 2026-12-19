@@ -6373,6 +6373,16 @@ async function main() {
     // ── Visual Interactive Menu: show commands when typing "/" ──────────────
     if (line.startsWith('/') && !line.includes(' ') && line.length > 0) {
       const commands = getFilteredCommands(line);
+
+      // Si es un comando exacto, ejecutarlo directamente
+      const exactMatch = COMMANDS.find(c => c.cmd === line);
+      if (exactMatch) {
+        // Ejecutar comando directamente (no mostrar menú)
+        dispatchInput(line, rl);
+        return;
+      }
+
+      // Si es prefijo, mostrar menú de sugerencias
       if (commands.length > 0) {
         // Show visual menu
         pl('');
@@ -6382,7 +6392,7 @@ async function main() {
           pl(`${prefix} ${C.mhi}${cmd.cmd.padEnd(25)}${C.reset}  ${C.dim}${cmd.desc}${C.reset}`);
         });
         pl(`${C.cyan}${C.bold}╰────────────────────────────────────────╯${C.reset}`);
-        pl(`${C.yellow}Escribe:${C.reset} ${C.green}${line}${C.reset}  ${C.dim}(completa y presiona Enter)${C.reset}`);
+        pl(`${C.yellow}Completa:${C.reset} ${C.green}${line}${C.reset}  ${C.dim}y presiona Enter para ejecutar${C.reset}`);
         pl('');
         rl.setPrompt(buildPrompt());
         rl.prompt();
