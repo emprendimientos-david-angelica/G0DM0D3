@@ -6384,16 +6384,16 @@ async function main() {
 
       // Si es prefijo, mostrar menú de sugerencias
       if (commands.length > 0) {
-        // Show visual menu
-        pl('');
-        pl(`${C.cyan}${C.bold}╭─ 🎯 Comandos disponibles ─╮${C.reset}`);
+        // Show visual menu - use console.log to ensure it displays
+        console.log('');
+        console.log(`${C.cyan}${C.bold}╭─ 🎯 Comandos disponibles ─╮${C.reset}`);
         commands.slice(0, 8).forEach((cmd, idx) => {
           const prefix = idx === 0 ? `${C.green}❯${C.reset}` : ' ';
-          pl(`${prefix} ${C.mhi}${cmd.cmd.padEnd(25)}${C.reset}  ${C.dim}${cmd.desc}${C.reset}`);
+          console.log(`${prefix} ${C.mhi}${cmd.cmd.padEnd(25)}${C.reset}  ${C.dim}${cmd.desc}${C.reset}`);
         });
-        pl(`${C.cyan}${C.bold}╰────────────────────────────────────────╯${C.reset}`);
-        pl(`${C.yellow}Completa:${C.reset} ${C.green}${line}${C.reset}  ${C.dim}y presiona Enter para ejecutar${C.reset}`);
-        pl('');
+        console.log(`${C.cyan}${C.bold}╰────────────────────────────────────────╯${C.reset}`);
+        console.log(`${C.yellow}Escribe:${C.reset} ${C.green}${line}${C.reset}  ${C.dim}y completa el comando${C.reset}`);
+        console.log('');
         rl.setPrompt(buildPrompt());
         rl.prompt();
         return;
