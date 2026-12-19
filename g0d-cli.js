@@ -6415,7 +6415,7 @@ async function main() {
       return;
     }
 
-    // ── Auto paste detection: debounce 25ms ────────────────────────────────
+    // ── Auto paste detection: debounce 150ms for full prompt capture ─────────
     _pasteLines.push(line);
     if (_pasteTimer) clearTimeout(_pasteTimer);
     _pasteTimer = setTimeout(() => {
@@ -6423,7 +6423,7 @@ async function main() {
       _pasteTimer = null;
       const joined = lines.join('\n');
       dispatchInput(joined, rl);
-    }, 25);
+    }, 150);
   });
 
   rl.on('close', async () => {
