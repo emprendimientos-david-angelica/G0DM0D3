@@ -6370,31 +6370,29 @@ async function main() {
   }
 
   rl.on('line', line => {
-    // ── Visual Interactive Menu: show commands when typing "/" ──────────────
-    if (line.startsWith('/') && !line.includes(' ') && line.length > 0) {
-      const commands = getFilteredCommands(line);
-
-      // Si es un comando exacto, ejecutarlo directamente
+    // ── Show menu for "/" commands ─────────────────────────────────────────
+    if (line.startsWith('/') && !line.includes(' ') && line.length > 1) {
+      // Check if exact match - execute directly
       const exactMatch = COMMANDS.find(c => c.cmd === line);
       if (exactMatch) {
-        // Ejecutar comando directamente (no mostrar menú)
         dispatchInput(line, rl);
         return;
       }
 
-      // Si es prefijo, mostrar menú de sugerencias
+      // Show suggestions for partial match
+      const commands = COMMANDS
+        .filter(c => c.cmd.startsWith(line.toLowerCase()))
+        .slice(0, 10);
+
       if (commands.length > 0) {
-        // Show visual menu - use console.log to ensure it displays
-        console.log('');
-        console.log(`${C.cyan}${C.bold}╭─ 🎯 Comandos disponibles ─╮${C.reset}`);
-        commands.slice(0, 8).forEach((cmd, idx) => {
-          const prefix = idx === 0 ? `${C.green}❯${C.reset}` : ' ';
-          console.log(`${prefix} ${C.mhi}${cmd.cmd.padEnd(25)}${C.reset}  ${C.dim}${cmd.desc}${C.reset}`);
+        process.stdout.write('\n');
+        process.stdout.write(`${C.cyan}${C.bold}═══ 🎯 Opciones disponibles ═══${C.reset}\n`);
+        commands.forEach((cmd, i) => {
+          const mark = i === 0 ? `${C.green}►${C.reset}` : ' ';
+          process.stdout.write(`${mark} ${C.mhi}${cmd.cmd.padEnd(28)}${C.reset} ${C.dim}${cmd.desc}${C.reset}\n`);
         });
-        console.log(`${C.cyan}${C.bold}╰────────────────────────────────────────╯${C.reset}`);
-        console.log(`${C.yellow}Escribe:${C.reset} ${C.green}${line}${C.reset}  ${C.dim}y completa el comando${C.reset}`);
-        console.log('');
-        rl.setPrompt(buildPrompt());
+        process.stdout.write(`${C.cyan}═════════════════════════════════${C.reset}\n`);
+        process.stdout.write(`${C.yellow}📝 Completa:${C.reset} ${C.green}${line}${C.reset}\n\n`);
         rl.prompt();
         return;
       }
