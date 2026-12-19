@@ -22,6 +22,7 @@ const { execSync, exec } = require('child_process');
 const { promisify } = require('util');
 const execAsync = promisify(exec);
 const { COMMANDS, getAutocomplete, formatAutocomplete } = require('./cli-autocomplete');
+const { getFilteredCommands, renderMenu, displayMenu } = require('./cli-interactive-menu');
 
 // Autocomplete function for readline - shows suggestions while typing
 function completer(line) {
@@ -6369,11 +6370,11 @@ async function main() {
   }
 
   rl.on('line', line => {
-    // ── Autocomplete: show commands when typing "/" ─────────────────────────
+    // ── Visual Interactive Menu: show commands when typing "/" ──────────────
     if (line.startsWith('/') && !line.includes(' ') && line.length > 0) {
-      const suggestions = getAutocomplete(line);
-      if (suggestions.length > 0) {
-        pl(formatAutocomplete(suggestions));
+      const commands = getFilteredCommands(line);
+      if (commands.length > 0) {
+        displayMenu(line);
         rl.setPrompt(buildPrompt());
         rl.prompt();
         return;
