@@ -24,16 +24,10 @@ const execAsync = promisify(exec);
 const { COMMANDS, getAutocomplete, formatAutocomplete } = require('./cli-autocomplete');
 const { getFilteredCommands, renderMenu, displayMenu } = require('./cli-interactive-menu');
 
-// Autocomplete function for readline - shows suggestions while typing
+// Disabled: We handle "/" commands with custom menu in rl.on('line')
+// This prevents readline from showing text autocomplete
 function completer(line) {
-  if (!line.startsWith('/')) {
-    return [[], line];
-  }
-
-  const suggestions = getAutocomplete(line);
-  const completions = suggestions.map(s => s.cmd);
-
-  return [completions, line];
+  return [[], line];
 }
 
 // ── Config ────────────────────────────────────────────────────────────────────
