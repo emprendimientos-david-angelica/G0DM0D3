@@ -6370,29 +6370,26 @@ async function main() {
   }
 
   rl.on('line', line => {
-    // ── Show menu for "/" commands ─────────────────────────────────────────
-    if (line.startsWith('/') && !line.includes(' ') && line.length > 1) {
-      // Check if exact match - execute directly
-      const exactMatch = COMMANDS.find(c => c.cmd === line);
-      if (exactMatch) {
+    // ── MENU: Show matching "/" commands ───────────────────────────────────
+    if (line.startsWith('/') && line.length > 1 && !line.includes(' ')) {
+      // Exact command match? Execute it
+      if (COMMANDS.some(c => c.cmd === line)) {
         dispatchInput(line, rl);
         return;
       }
 
-      // Show suggestions for partial match
-      const commands = COMMANDS
-        .filter(c => c.cmd.startsWith(line.toLowerCase()))
-        .slice(0, 10);
-
-      if (commands.length > 0) {
-        process.stdout.write('\n');
-        process.stdout.write(`${C.cyan}${C.bold}═══ 🎯 Opciones disponibles ═══${C.reset}\n`);
-        commands.forEach((cmd, i) => {
-          const mark = i === 0 ? `${C.green}►${C.reset}` : ' ';
-          process.stdout.write(`${mark} ${C.mhi}${cmd.cmd.padEnd(28)}${C.reset} ${C.dim}${cmd.desc}${C.reset}\n`);
+      // Partial match? Show menu
+      const matches = COMMANDS.filter(c => c.cmd.startsWith(line));
+      if (matches.length > 0 && matches.length <= 10) {
+        process.stdout.write('\n\n');
+        process.stdout.write(`  ${C.cyan}${C.bold}🎯 COMANDOS${C.reset}\n`);
+        process.stdout.write(`  ${C.dim}${'─'.repeat(50)}${C.reset}\n`);
+        matches.forEach((c, i) => {
+          const icon = i === 0 ? '► ' : '  ';
+          process.stdout.write(`  ${C.green}${icon}${c.cmd.padEnd(27)}${C.reset}  ${C.dim}${c.desc}${C.reset}\n`);
         });
-        process.stdout.write(`${C.cyan}═════════════════════════════════${C.reset}\n`);
-        process.stdout.write(`${C.yellow}📝 Completa:${C.reset} ${C.green}${line}${C.reset}\n\n`);
+        process.stdout.write(`  ${C.dim}${'─'.repeat(50)}${C.reset}\n`);
+        process.stdout.write(`\n  ${C.yellow}Completa: ${C.green}${line}${C.reset}\n\n`);
         rl.prompt();
         return;
       }
