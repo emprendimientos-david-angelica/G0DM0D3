@@ -21,7 +21,19 @@ const os       = require('os');
 const { execSync, exec } = require('child_process');
 const { promisify } = require('util');
 const execAsync = promisify(exec);
-const { getAutocomplete, formatAutocomplete, showAllCommands } = require('./cli-autocomplete');
+const { COMMANDS, getAutocomplete, formatAutocomplete } = require('./cli-autocomplete');
+
+// Autocomplete function for readline - shows suggestions while typing
+function completer(line) {
+  if (!line.startsWith('/')) {
+    return [[], line];
+  }
+
+  const suggestions = getAutocomplete(line);
+  const completions = suggestions.map(s => s.cmd);
+
+  return [completions, line];
+}
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
@@ -6287,6 +6299,7 @@ async function main() {
     output:      process.stdout,
     prompt:      buildPrompt(),
     historySize: MAX_HISTORY,
+    completer:   completer,
   });
 
   // Inyectar historial persistente
